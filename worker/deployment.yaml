@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  creationTimestamp: null
+  labels:
+    app: distr-worker
+  name: distr-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: distr-worker
+  strategy: {}
+  template:
+    metadata:
+      creationTimestamp: null
+      labels:
+        app: distr-worker
+    spec:
+      containers:
+        - image: distr_worker
+          name: distr-worker-7thlh
+          imagePullPolicy: Never
+          resources: {}
+status: {}
