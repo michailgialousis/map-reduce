@@ -20,6 +20,7 @@ def cli(config):
     2. Show information on specific running job or all jobs (jobs)\n
     3. Admin management info (admin)
     """
+
     # click.echo("INF-419 Principles of Distributed Systems Class Project 2024")
     # click.echo("Implementation of Map-Reduce on Kubernetes")
 
@@ -166,7 +167,7 @@ def admin(config) -> None:
 @click.option('--name', prompt='Username', help='The name of the user', required=True)
 @click.option('--passw', prompt='Password', hide_input=True, help='The password of the user', required=True)
 @click.option('-a', is_flag=True, default=False)
-def create_user(name, passw, a) -> User:
+def create_user(name: str, passw: str, a: bool) -> User:
     """
     Creates user
     """
@@ -182,7 +183,7 @@ def create_user(name, passw, a) -> User:
 
 @admin.command()
 @click.argument('uid', default=-1, type=int, required=True)
-def delete_user(uid) -> None:
+def delete_user(uid: int) -> None:
     """
     Deletes user with specified user id
     """
@@ -204,6 +205,7 @@ def edit_nodes() -> None:
     """
     Node configuration
     """
+    click.echo("Show all nodes")
     pass
 
 
