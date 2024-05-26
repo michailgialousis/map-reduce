@@ -1,3 +1,8 @@
+### To install needed dependencies:
+    pip install -r requirements.txt
+
+### To run setup file, go to cli directory:
+    pip install --editable .
 
 ### How to log in:
     hello login

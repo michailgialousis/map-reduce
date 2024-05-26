@@ -31,12 +31,11 @@ def cli(config):
 @pass_config
 def login(config, name: str, passw: str, a: bool) -> None:
     """
-    User authentication with given credentials ([-a] flag for admin login)
+    User authentication with given credentials
     """
 
-    # Get a user token all other services in the
-    # system will use this token. New users shall be created by the Authentication
-    # Service and will have a unique username.
+    # Get a user token all other services in the system will use this token.
+    # New users shall be created by the Authentication Service and will have a unique username.
 
     if a:
         click.echo(f"Admin -> Name: {name} | Password: {passw}")
@@ -47,10 +46,6 @@ def login(config, name: str, passw: str, a: bool) -> None:
 
 
 def check_login(name: str, passw: str) -> None:
-    # json_data = read_json_file("user_data.json")
-    # users = get_users(json_data)
-    # print(users)
-
     if name == 'user' and passw == '1234':
         click.echo("Login Successful.")
         import random
@@ -68,7 +63,7 @@ def check_login(name: str, passw: str) -> None:
 @pass_config
 def jobs(config) -> None:
     """
-    Job management commands (running, printing job info)
+    Job management commands
     """
     pass
 
@@ -139,6 +134,14 @@ class Job:
     status: str
 
 
+@dataclass
+class User:
+    id: int
+    name: str
+    password: str
+    type: str
+
+
 def show_jobs():
     for current_job in jobs:
         click.echo(current_job)
@@ -146,32 +149,54 @@ def show_jobs():
 
 jobs = [Job(i, str(f"Job_{i}"), "Alive") for i in range(5)]
 jobs.extend([Job(i, str(f"Job_{i}"), "Dead") for i in range(5, 8)])
+user_list = [User(i, f"User_{i}", str(1) * (i + 1), "User") for i in range(5)]
+user_list.append(User(5, f"Admin_User", "1234", "Admin"))
 
 
 @cli.group()
 @pass_config
 def admin(config) -> None:
     """
-    administer the system (create and
-    delete users, configure nodes, etc).
+    System administration
     """
     pass
 
 
 @admin.command()
-def create_user() -> None:
+@click.option('--name', prompt='Username', help='The name of the user', required=True)
+@click.option('--passw', prompt='Password', hide_input=True, help='The password of the user', required=True)
+@click.option('-a', is_flag=True, default=False)
+def create_user(name, passw, a) -> User:
     """
-    creates user
+    Creates user
     """
+    is_admin = True
+    new_user = None
+    if check_token() and is_admin:  # check if the current user has a token and that they have administrator rights
+        new_user = User(len(user_list), name, passw, "Admin") if a else User(len(user_list), name, passw, "User")
+
+    user_list.append(new_user)
+
+    return new_user
+
+
+@admin.command()
+@click.argument('uid', default=-1, type=int, required=True)
+def delete_user(uid) -> None:
+    """
+    Deletes user with specified user id
+    """
+    click.echo(f"Deleting user with ID: {uid}")
     pass
 
 
 @admin.command()
-def delete_user() -> None:
+def show_users() -> None:
     """
-    deletes user
+    Shows all users
     """
-    pass
+    for current_user in user_list:
+        click.echo(current_user)
 
 
 @admin.command()
