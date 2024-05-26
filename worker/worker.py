@@ -1,4 +1,6 @@
 import threading
+import etcd3
+import binascii
 import marshal, types
 import base64
 from xmlrpc.server import SimpleXMLRPCServer, SimpleXMLRPCRequestHandler
@@ -9,33 +11,48 @@ PORT = 19921
 
 class Worker:
     def __init__(self):
-        self.type: str = ""
-        self._map: function = None
-        self._reduce: function = None
+        self.type: str = None
+        self.id: str = None
+        self._func: function = None
+        self.etcd_client = etcd3.client(host="127.0.0.1", port=2379)
 
-    def register_map(self, f: str):
-        t = base64.b64decode(f)
-        code = marshal.loads(t)
-        self._map = types.FunctionType(code, globals(), "worker_map")
+    def provision_worker(self, id, worker_type, func):
+        self.id = id
+        self.type = worker_type
+
+        try:
+            t = base64.b64decode(func)
+            code = marshal.loads(t)
+        except binascii.Error:
+            return 1, "Base64 Decode Error"
+        except EOFError or ValueError or TypeError as e:
+            return 1, e
+
+        self._func = types.FunctionType(code, {}, f"worker_{self.type}")
+
+        self.etcd_client.put(f"{self.id}/prov_status", "Provisioned!")
+        self.etcd_client.put(f"{self.id}/status", "Idle")
+
         return 0
 
-    def register_reduce(self, f: str):
-        t = base64.b64decode(f)
-        code = marshal.loads(t)
-        self._reduce = types.FunctionType(code, globals(), "worker_reduce")
-        return 0
+    def worker_func(self, x):
 
-    def worker_map(self, x):
-        if self._map is None:
-            return 1, "Unregistered worker map function!"
-        ret = self._map(x)
-        return ret
+        self.etcd_client.put(f"{self.id}/status", f"Running {self.type} Task")
 
-    def worker_reduce(self, x):
-        if self._reduce is None:
-            return 1, "Unregistered worker reduce function!"
-        ret = self._reduce(x)
-        return ret
+        if self.type is None:
+            return 1, "Worker not Provisioned!"
+
+        # TODO: Make this function accept variadic arguments
+        if self.type == "map":
+            # do map
+            res = self._func(x)
+        else:
+            # do reduce
+            self._func(x)
+            raise NotImplementedError
+
+        self.etcd_client.put(f"{self.id}/status", f"Finished {self.type} Task")
+        return res
 
 
 class RequestHandler(SimpleXMLRPCRequestHandler):
