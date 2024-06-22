@@ -56,16 +56,16 @@ def login(config, name: str, passw: str) -> None:
         response = requests.post(url="http://127.0.0.1:5000/login", headers={"Content-Type": "application/json"},
                                  json=data)
 
-        print(response.status_code)
+        click.echo(response.status_code)
 
         if response.status_code != 200:
             raise BadCredentialsException
 
-        print("User successfully logged in...")
-        print(f"Username: {name} - Password: {passw} - Token: {response.json()['token']}")
+        click.echo("User successfully logged in...")
+        click.echo(f"Username: {name} - Password: {passw} - Token: {response.json()['token']}")
 
     except BadCredentialsException as e:
-        print("Error with logging in...")
+        click.echo("Error with logging in...")
 
 
 @cli.group()
@@ -184,22 +184,21 @@ def create_user(name: str, passw: str, a: bool) -> None:
     try:
         data = {"username": name,
                 "password": passw,
-                "role": role
-                }
+                "role": role}
 
         response = requests.post(url="http://127.0.0.1:5000/register", headers={"Content-Type": "application/json"},
                                  json=data)
 
-        print(response.status_code)
+        click.echo(response.status_code)
 
         if response.status_code != 200:
             raise BadCredentialsException
 
-        print("User successfully logged in...")
-        print(f"Username: {name} - Password: {passw} - Token: {response.json()['token']}")
+        click.echo(f"{role.capitalize()} User successfully created...")
+        click.echo(f"Username: {name} - Password: {passw} - Role: {role}")
 
     except CredentialExistsException as e:
-        print("Username or Email already exists...")
+        click.echo("Username or Email already exists...")
 
 
 @admin.command()
