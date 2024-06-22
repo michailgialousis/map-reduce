@@ -1,14 +1,50 @@
+import email
 from dataclasses import dataclass
-from custom_exceptions import BadCredentialsException, CredentialExistsException
+from dotenv import load_dotenv
+# from custom_exceptions import BadCredentialsException, CredentialExistsException
 import requests
-
 import click
 import json
+import os
+
+if os.path.isfile(".env"):
+    # print(f"The file exists.")
+    # Load environment variables from .env file
+    load_dotenv()
+
+    # Retrieve the token
+    token = os.getenv('MY_TOKEN')
+    # click.echo(f"Token : {token}")
+else:
+    # print(".env file does not exist.")
+    token = ""
+
+
+class BadCredentialsException(Exception):
+    """Exception raised for invalid credentials"""
+
+    def __str__(self):
+        return "BadCredentialsException: Invalid credentials"
+
+
+class CredentialExistsException(Exception):
+    """Exception raised for credentials already existing"""
+
+    def __str__(self):
+        return "CredentialExistsException: Invalid credentials"
+
+
+class BadIDException(Exception):
+    """Exception raised for credentials already existing"""
+
+    def __str__(self):
+        return "BadIDException: Invalid id provided."
 
 
 class Config(object):
     def __init__(self):
-        self.user_logged = False
+        self.user_logged: bool = False
+        self.token: str = ""
 
 
 pass_config = click.make_pass_decorator(Config, ensure=True)
@@ -51,11 +87,14 @@ def login(config, name: str, passw: str) -> None:
         if response.status_code != 200:
             raise BadCredentialsException
 
-        click.echo("User successfully logged in...")
         click.echo(f"Username: {name} - Password: {passw} - Token: {response.json()['token']}")
+        click.echo("User successfully logged in...")
+
+        with open('.env', 'w') as f:
+            f.write(f'MY_TOKEN={response.json()['token']}')
 
     except BadCredentialsException as e:
-        click.echo("Error with logging in...")
+        print(e)
 
 
 @cli.group()
@@ -68,9 +107,11 @@ def jobs(config) -> None:
 
 
 @jobs.command()
-@click.option('--input', '-i', type=click.File('r'), default='-', help='The input file for the map/reduce functions for the job.',
+@click.option('--input', '-i', type=click.File('r'), default='-',
+              help='The input file for the map/reduce functions for the job.',
               required=True)
-@click.option('--output', '-o', type=click.File('w'), default='-', help='The output file for the result of the job to be stored.',
+@click.option('--output', '-o', type=click.File('w'), default='-',
+              help='The output file for the result of the job to be stored.',
               required=True)
 @pass_config
 def run(config, i: click.File, o: click.File) -> None:
@@ -166,21 +207,24 @@ def admin(config) -> None:
 
 @admin.command()
 @click.option('--name', prompt='Username', help='The name of the user', required=True)
+@click.option('--email', prompt='Email', help='The email of the user', required=True)
 @click.option('--passw', prompt='Password', hide_input=True, help='The password of the user', required=True)
 @click.option('-a', is_flag=True, default=False)
-def create_user(name: str, passw: str, a: bool) -> None:
+@pass_config
+def create_user(config, name: str, email: str, passw: str, a: bool) -> None:
     """
     Creates user
     """
-    click.echo(f"Creating user {name}")
-
     role = 'admin' if a else 'plain'
+
     try:
         data = {"username": name,
+                "email": email,
                 "password": passw,
                 "role": role}
 
-        response = requests.post(url="http://127.0.0.1:5000/register", headers={"Content-Type": "application/json"},
+        response = requests.post(url="http://127.0.0.1:5000/register",
+                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
                                  json=data)
 
         click.echo(response.status_code)
@@ -210,8 +254,45 @@ def show_users() -> None:
     """
     Shows all users
     """
-    for current_user in user_list:
-        click.echo(current_user)
+    try:
+        response = requests.get("http://127.0.0.1:5000/users", headers={"Authorization": f"Bearer {token}"})
+
+        click.echo(response.status_code)
+
+        if response.status_code != 200:
+            raise BadCredentialsException
+
+        click.echo("ID    |  Name                |  Email               | Role          "
+                   "\n---------------------------------------------------------")
+
+        for user in response.json():
+            click.echo(f"{user['id'] : 5} | {user['username'] : <20} | {user['email'] : <20} | {user['role'] : <10}")
+    except BadCredentialsException as e:
+        print(e)
+
+
+@admin.command()
+@click.option('--user_id', '--id', prompt='ID', type=int, help='The id of the user you want to edit', required=True)
+def edit_user(user_id: int) -> None:
+    """
+    Edits user by id
+    """
+    try:
+        data = {"id": user_id}
+
+        response = requests.post(url="http://127.0.0.1:5000/edit_user",
+                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
+                                 json=data)
+
+        click.echo(response.status_code)
+
+        if response.status_code != 200:
+            raise BadCredentialsException
+
+        click.echo("User role successfully edited...")
+
+    except BadCredentialsException as e:
+        print(e)
 
 
 @admin.command()

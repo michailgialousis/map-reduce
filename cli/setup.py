@@ -6,4 +6,4 @@ setup(name='cliApplication',
       install_requires=["Click"],
       entry_points='''
       [console_scripts]
-      hello=cliapp:cli''')
+      squ=cliapp:cli''')

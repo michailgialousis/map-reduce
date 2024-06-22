@@ -37,7 +37,9 @@ def create_tables():
 
         # first admin user, can edit plain users and turn them into admins
         admin_user = User(username='Admin1', email='admin@tuc.gr', password='admin123', role='admin')
+        user = User(username='user1', email='user@tuc.gr', password='123', role='plain')
         db.session.add(admin_user)
+        db.session.add(user)
         db.session.commit()
 
 
@@ -74,7 +76,7 @@ def login():
     if not user or (user.password != data['password']):
         return abort(401, description="Could not verify.")
     else:
-        access_token = create_access_token(identity={'username': user.username, 'email': user.email, 'role': user.role})
+        access_token = create_access_token(identity={'id':user.id, 'username': user.username, 'email': user.email, 'role': user.role})
         return jsonify({'token': access_token})
 
 
@@ -96,13 +98,28 @@ def edit_user():
         return abort(403, description='Admin access required.')
 
     data = request.get_json()
-    user_to_edit = User.query.filter_by(username=data['username']).first()
+    print(type(data['id']))
+    user_to_edit = User.query.filter_by(id=data['id']).first()
     if not user_to_edit:
         return abort(404, description='User not found.')
 
-    user_to_edit.role = 'admin'
+    user_to_edit.role = 'admin' if user_to_edit.role == 'plain' else 'plain'
+
     db.session.commit()
-    return jsonify({'message': f"User {data['username']} promoted to admin."})
+    return jsonify({'message': f"User with id {data['id']} role changed."})
+
+
+@my_auth.route('/users', methods=['GET'])
+@jwt_required()
+def get_all_users():
+    current_user = get_jwt_identity()
+    if current_user['role'] != 'admin':
+        return abort(403, description='Admin access required.')
+
+    users = User.query.all()
+
+    users_list = [{'id': user.id, 'username': user.username, 'email': user.email, 'role': user.role} for user in users]
+    return jsonify(users_list)
 
 
 if __name__ == '__main__':
