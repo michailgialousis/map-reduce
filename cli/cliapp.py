@@ -1,19 +1,9 @@
 from dataclasses import dataclass
+from custom_exceptions import BadCredentialsException, CredentialExistsException
 import requests
 
 import click
 import json
-
-
-class BadCredentialsException(Exception):
-    """Exception raised for invalid credentials"""
-    pass
-
-
-class CredentialExistsException(Exception):
-    """Exception raised for invalid credentials"""
-    pass
-
 
 
 class Config(object):
@@ -78,9 +68,9 @@ def jobs(config) -> None:
 
 
 @jobs.command()
-@click.option('-i', type=click.File('r'), default='-', help='The input file for the map/reduce functions for the job.',
+@click.option('--input', '-i', type=click.File('r'), default='-', help='The input file for the map/reduce functions for the job.',
               required=True)
-@click.option('-o', type=click.File('w'), default='-', help='The output file for the result of the job to be stored.',
+@click.option('--output', '-o', type=click.File('w'), default='-', help='The output file for the result of the job to be stored.',
               required=True)
 @pass_config
 def run(config, i: click.File, o: click.File) -> None:
@@ -163,6 +153,9 @@ user_list.append(User(5, f"Admin_User", "1234", "Admin"))
 
 
 @cli.group()
+# @click.option('-c', prompt='Username', help='Calls the create-user function')
+# @click.option('-d', prompt='Username', help='Calls the delete-user function')
+# @click.option('-p', prompt='Username', help='Calls the show-users function')
 @pass_config
 def admin(config) -> None:
     """
@@ -179,6 +172,7 @@ def create_user(name: str, passw: str, a: bool) -> None:
     """
     Creates user
     """
+    click.echo(f"Creating user {name}")
 
     role = 'admin' if a else 'plain'
     try:
@@ -198,7 +192,7 @@ def create_user(name: str, passw: str, a: bool) -> None:
         click.echo(f"Username: {name} - Password: {passw} - Role: {role}")
 
     except CredentialExistsException as e:
-        click.echo("Username or Email already exists...")
+        click.echo("Username and/or Email already exists...")
 
 
 @admin.command()

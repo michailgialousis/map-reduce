@@ -49,7 +49,7 @@ def create_tables():
 def register():
     current_user = get_jwt_identity()
     if current_user['role'] != 'admin':
-        return abort(403,  description='Admin access required.')
+        return abort(403, description='Admin access required.')
 
     data = request.get_json()
 
@@ -58,7 +58,6 @@ def register():
         return abort(403, description='Username already exists.')
     if User.query.filter_by(email=data['email']).first():
         return abort(403, description='Email already exists.')
-
 
     # could and probably should hash password for added protection
     new_user = User(username=data['username'], email=data['email'], password=data['password'], role=data['role'])
@@ -94,12 +93,12 @@ def get_user():
 def edit_user():
     current_user = get_jwt_identity()
     if current_user['role'] != 'admin':
-        return jsonify({'message': 'Admin access required.'})
+        return abort(403, description='Admin access required.')
 
     data = request.get_json()
     user_to_edit = User.query.filter_by(username=data['username']).first()
     if not user_to_edit:
-        return jsonify({'message': 'User not found.'})
+        return abort(404, description='User not found.')
 
     user_to_edit.role = 'admin'
     db.session.commit()
