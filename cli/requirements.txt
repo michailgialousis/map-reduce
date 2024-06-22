@@ -5,3 +5,4 @@ requests~=2.32.3
 Flask~=3.0.3
 Flask-JWT-Extended~=4.6.0
 Flask-SQLAlchemy~=3.1.1
+etcd3~=0.12.0

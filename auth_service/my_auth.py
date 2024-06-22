@@ -76,7 +76,8 @@ def login():
     if not user or (user.password != data['password']):
         return abort(401, description="Could not verify.")
     else:
-        access_token = create_access_token(identity={'id':user.id, 'username': user.username, 'email': user.email, 'role': user.role})
+        access_token = create_access_token(
+            identity={'id': user.id, 'username': user.username, 'email': user.email, 'role': user.role})
         return jsonify({'token': access_token})
 
 
@@ -93,20 +94,34 @@ def get_user():
 @my_auth.route('/edit_user', methods=['POST'])
 @jwt_required()
 def edit_user():
+    user_to_edit, data = try_get_user()
+    user_to_edit.role = 'admin' if user_to_edit.role == 'plain' else 'plain'
+    db.session.commit()
+
+    return jsonify({'message': f"User with id {data['id']} role changed."})
+
+
+@my_auth.route('/delete_user', methods=['DELETE'])
+@jwt_required()
+def delete_user():
+    user_to_delete, data = try_get_user()
+    db.session.delete(user_to_delete)
+    db.session.commit()
+
+    return jsonify({'message': f"User {data['id']} deleted successfully."})
+
+
+def try_get_user():
     current_user = get_jwt_identity()
     if current_user['role'] != 'admin':
         return abort(403, description='Admin access required.')
 
     data = request.get_json()
-    print(type(data['id']))
-    user_to_edit = User.query.filter_by(id=data['id']).first()
-    if not user_to_edit:
+    user = User.query.filter_by(id=data['id']).first()
+    if not user:
         return abort(404, description='User not found.')
 
-    user_to_edit.role = 'admin' if user_to_edit.role == 'plain' else 'plain'
-
-    db.session.commit()
-    return jsonify({'message': f"User with id {data['id']} role changed."})
+    return user, data
 
 
 @my_auth.route('/users', methods=['GET'])

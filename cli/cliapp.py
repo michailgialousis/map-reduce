@@ -1,7 +1,7 @@
-import email
 from dataclasses import dataclass
 from dotenv import load_dotenv
-# from custom_exceptions import BadCredentialsException, CredentialExistsException
+# import exceptions
+# from custom_exceptions.exceptions import BadCredentialsException, CredentialExistsException, BadIDException
 import requests
 import click
 import json
@@ -35,7 +35,7 @@ class CredentialExistsException(Exception):
 
 
 class BadIDException(Exception):
-    """Exception raised for credentials already existing"""
+    """Exception raised for bad id given """
 
     def __str__(self):
         return "BadIDException: Invalid id provided."
@@ -240,13 +240,27 @@ def create_user(config, name: str, email: str, passw: str, a: bool) -> None:
 
 
 @admin.command()
-@click.argument('uid', default=-1, type=int, required=True)
-def delete_user(uid: int) -> None:
+@click.option('--user_id', '--id', prompt='ID', type=int, help='The id of the user you want to edit', required=True)
+def delete_user(user_id: int) -> None:
     """
     Deletes user with specified user id
     """
-    click.echo(f"Deleting user with ID: {uid}")
-    pass
+    try:
+        data = {"id": user_id}
+
+        response = requests.delete(url="http://127.0.0.1:5000/delete_user",
+                                   headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
+                                   json=data)
+
+        click.echo(response.status_code)
+
+        if response.status_code != 200:
+            raise BadIDException
+
+        click.echo("User successfully deleted...")
+
+    except BadIDException as e:
+        print(e)
 
 
 @admin.command()
@@ -287,11 +301,11 @@ def edit_user(user_id: int) -> None:
         click.echo(response.status_code)
 
         if response.status_code != 200:
-            raise BadCredentialsException
+            raise BadIDException
 
-        click.echo("User role successfully edited...")
+        click.echo("User successfully edited...")
 
-    except BadCredentialsException as e:
+    except BadIDException as e:
         print(e)
 
 
