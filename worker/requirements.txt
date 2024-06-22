@@ -1,1 +1,2 @@
 etcd3 @ git+https://github.com/kragniz/python-etcd3.git
+dill
