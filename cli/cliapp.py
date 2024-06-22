@@ -6,6 +6,9 @@ import requests
 import click
 import json
 import os
+import etcd3
+
+client = etcd3.client()
 
 if os.path.isfile(".env"):
     # print(f"The file exists.")
@@ -183,15 +186,11 @@ class User:
 
 
 def show_jobs():
-    for current_job in jobs:
-        click.echo(current_job)
+    pass
 
 
 jobs = [Job(i, str(f"Job_{i}"), "Alive") for i in range(5)]
 jobs.extend([Job(i, str(f"Job_{i}"), "Dead") for i in range(5, 8)])
-user_list = [User(i, f"User_{i}", str(1) * (i + 1), "User") for i in range(5)]
-user_list.append(User(5, f"Admin_User", "1234", "Admin"))
-
 
 @cli.group()
 # @click.option('-c', prompt='Username', help='Calls the create-user function')
@@ -263,6 +262,9 @@ def delete_user(user_id: int) -> None:
         print(e)
 
 
+# client.get(f"{worker_id}/status")
+
+
 @admin.command()
 def show_users() -> None:
     """
@@ -316,6 +318,8 @@ def edit_nodes() -> None:
     """
     click.echo("Show all nodes")
     pass
+
+
 
 
 def read_json_file(filename: str):
