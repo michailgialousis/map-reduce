@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, abort
 from flask_jwt_extended import JWTManager, jwt_required, get_jwt_identity, create_access_token
 from flask_sqlalchemy import SQLAlchemy
 
@@ -45,17 +45,23 @@ def create_tables():
 # Register route
 # POST: to submit data to be processed to the server. (https://www.geeksforgeeks.org/flask-http-method/)
 @my_auth.route('/register', methods=['POST'])
+@jwt_required()
 def register():
+    current_user = get_jwt_identity()
+    if current_user['role'] != 'admin':
+        return abort(403,  description='Admin access required.')
+
     data = request.get_json()
 
     # Check if the username or email already exists
     if User.query.filter_by(username=data['username']).first():
-        return jsonify({'message': 'Username already exists.'})
+        return abort(403, description='Username already exists.')
     if User.query.filter_by(email=data['email']).first():
-        return jsonify({'message': 'Email already exists.'})
+        return abort(403, description='Email already exists.')
+
 
     # could and probably should hash password for added protection
-    new_user = User(username=data['username'], email=data['email'], password=data['password'], role='plain')
+    new_user = User(username=data['username'], email=data['email'], password=data['password'], role=data['role'])
     db.session.add(new_user)
     db.session.commit()
     return jsonify({'message': 'User registered successfully.'})
@@ -67,7 +73,7 @@ def login():
     data = request.get_json()
     user = User.query.filter_by(username=data['username']).first()
     if not user or (user.password != data['password']):
-        return jsonify({'message': 'Could not verify.'})
+        return abort(401, description="Could not verify.")
     else:
         access_token = create_access_token(identity={'username': user.username, 'email': user.email, 'role': user.role})
         return jsonify({'token': access_token})

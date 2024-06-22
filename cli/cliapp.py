@@ -1,7 +1,19 @@
 from dataclasses import dataclass
+import requests
 
 import click
 import json
+
+
+class BadCredentialsException(Exception):
+    """Exception raised for invalid credentials"""
+    pass
+
+
+class CredentialExistsException(Exception):
+    """Exception raised for invalid credentials"""
+    pass
+
 
 
 class Config(object):
@@ -28,9 +40,8 @@ def cli(config):
 @cli.command()
 @click.option('--name', prompt='Username', help='The name of the user', required=True)
 @click.option('--passw', prompt='Password', hide_input=True, help='The password of the user', required=True)
-@click.option('-a', is_flag=True, default=False)
 @pass_config
-def login(config, name: str, passw: str, a: bool) -> None:
+def login(config, name: str, passw: str) -> None:
     """
     User authentication with given credentials
     """
@@ -38,26 +49,23 @@ def login(config, name: str, passw: str, a: bool) -> None:
     # Get a user token all other services in the system will use this token.
     # New users shall be created by the Authentication Service and will have a unique username.
 
-    if a:
-        click.echo(f"Admin -> Name: {name} | Password: {passw}")
-    else:
-        click.echo(f"User -> Name: {name} | Password: {passw}")
+    try:
+        data = {"username": name,
+                "password": passw}
 
-    check_login(name, passw)
+        response = requests.post(url="http://127.0.0.1:5000/login", headers={"Content-Type": "application/json"},
+                                 json=data)
 
+        print(response.status_code)
 
-def check_login(name: str, passw: str) -> None:
-    if name == 'user' and passw == '1234':
-        click.echo("Login Successful.")
-        import random
-        token = str("".join([str(random.randint(1, 10)) for i in range(10)]))
-        print(token)
-        filename = "secret_token.txt"
-        click.echo(token, file=open(filename, "w"))  # store generated token
-        with open("good_tokens.txt", "a") as f:
-            f.write("\n" + token)
-    else:
-        click.echo("Login Failed.")
+        if response.status_code != 200:
+            raise BadCredentialsException
+
+        print("User successfully logged in...")
+        print(f"Username: {name} - Password: {passw} - Token: {response.json()['token']}")
+
+    except BadCredentialsException as e:
+        print("Error with logging in...")
 
 
 @cli.group()
@@ -167,18 +175,31 @@ def admin(config) -> None:
 @click.option('--name', prompt='Username', help='The name of the user', required=True)
 @click.option('--passw', prompt='Password', hide_input=True, help='The password of the user', required=True)
 @click.option('-a', is_flag=True, default=False)
-def create_user(name: str, passw: str, a: bool) -> User:
+def create_user(name: str, passw: str, a: bool) -> None:
     """
     Creates user
     """
-    is_admin = True
-    new_user = None
-    if check_token() and is_admin:  # check if the current user has a token and that they have administrator rights
-        new_user = User(len(user_list), name, passw, "Admin") if a else User(len(user_list), name, passw, "User")
 
-    user_list.append(new_user)
+    role = 'admin' if a else 'plain'
+    try:
+        data = {"username": name,
+                "password": passw,
+                "role": role
+                }
 
-    return new_user
+        response = requests.post(url="http://127.0.0.1:5000/register", headers={"Content-Type": "application/json"},
+                                 json=data)
+
+        print(response.status_code)
+
+        if response.status_code != 200:
+            raise BadCredentialsException
+
+        print("User successfully logged in...")
+        print(f"Username: {name} - Password: {passw} - Token: {response.json()['token']}")
+
+    except CredentialExistsException as e:
+        print("Username or Email already exists...")
 
 
 @admin.command()

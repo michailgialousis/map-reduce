@@ -1,3 +1,7 @@
 setuptools~=70.0.0
 click~=8.1.7
 pytest~=8.2.1
+requests~=2.32.3
+Flask~=3.0.3
+Flask-JWT-Extended~=4.6.0
+Flask-SQLAlchemy~=3.1.1
