@@ -1,10 +1,7 @@
 from dataclasses import dataclass
 from dotenv import load_dotenv
-# import exceptions
-# from custom_exceptions.exceptions import BadCredentialsException, CredentialExistsException, BadIDException
 import requests
 import click
-import json
 import os
 import etcd3
 
@@ -116,47 +113,44 @@ def jobs(config) -> None:
 @click.option('--output', '-o', type=click.File('w'), default='-',
               help='The output file for the result of the job to be stored.',
               required=True)
+@click.option('-w', '--wamount', type=int, default=10, help='The amount of workers to be run for this job.')
 @pass_config
 def run(config, i: click.File, o: click.File) -> None:
     """
     [-i=<*.pickle>] : input file for map-reduce functions\n
-    [-o=<output_file.>] : output file for the result
+    [-o=<output_file.>] : output file for the result\n
+    [-w=<worker_amount>] : amount of workers to be spun up
     """
-
-    if check_token():  # check token with API
-        click.echo(f"Token authentication successful\nInput File: {i}\nOutput File: {o}")
-    else:
-        click.echo(f"User has not been authenticated yet.\nPlease generate token with the login command.")
-
-
-def check_token() -> bool:
-    try:
-        with open("secret_token.txt", "r") as f:
-            token = str(f.read().strip())
-        with open("good_tokens.txt", "r") as f:
-            good_tokens = [str(line.strip()) for line in f.readlines()]
-    except FileNotFoundError:
-        token = ""
-        good_tokens = []
-
-    return token in good_tokens
 
 
 @jobs.command()
-@click.option('--jid', help="Job ID for the job you want information displayed.", type=int, required=False)
-def show(jid: int) -> None:
+@click.option('--jid', help="Job ID for the job you want information displayed.", type=str, required=False)
+def show(jid: str) -> None:
     """
     [--jid=<job_id>] : Shows one current running jobs with job id = <job_id>
     """
-    if check_token():
-        try:
-            click.echo(f"Job with ID: {jid} -> {jobs[jid]}")
-        except TypeError:
-            click.echo(f"Error with supplied ID: {jid}")
-        except IndexError:
-            click.echo(f"Job with ID {jid} does not exist.")
-    else:
-        click.echo(f"User has not been authenticated yet.\nPlease generate token with the login command.")
+    # job = get_job_by_id(jid)
+    # worker_ids = job.worker_ids
+
+    worker_amount = int(client.get(f"{jid}/workers/len/")[0])
+    status = client.get(f"{jid}/status/")[0].decode("utf-8")
+    click.echo("JOB ID | WORKER AMOUNT |  STATUS ")
+    click.echo(f"{jid: >6} | {worker_amount: >13} | {status: >8}")
+    click.echo("Workers:\n---------------------------------------------")
+    for i in range(worker_amount):
+        worker_name = f"worker_100{i}"
+        key_value_amount = int(client.get(f"{jid}/{worker_name}/keys/len/")[0].decode("utf-8"))
+        status = client.get(f"{jid}/{worker_name}/status/")[0].decode("utf-8")
+        worker_type = client.get(f"{jid}/{worker_name}/type/")[0].decode("utf-8")
+
+        click.echo(
+            f"Worker : {worker_name} - <key,value> amount : {key_value_amount} - status : {status} - type : {worker_type}")
+        for j in range(key_value_amount):
+            key = client.get(f"{jid}/{worker_name}/{f"key_{j}"}/")[0].decode("utf-8")
+            value = client.get(f"{jid}/{worker_name}/{f"value_{j}"}/")[0].decode("utf-8")
+
+            click.echo(f"key : {key} | value : {value}")
+        click.echo("---------------------------------------------")
 
 
 @jobs.command()
@@ -164,38 +158,23 @@ def show_all() -> None:
     """
     Show all current running jobs
     """
-    if check_token():
-        show_jobs()
-    else:
-        click.echo(f"User has not been authenticated yet.\nPlease generate token with the login command.")
+    job_ids = get_job_ids()
+
+    click.echo("JOB ID | WORKER AMOUNT |  STATUS ")
+    click.echo("-" * 36)
+    for job_id in job_ids:
+        worker_amount = int(client.get(f"{job_id}/workers/len/")[0])
+
+        status = client.get(f"{job_id}/status/")[0].decode("utf-8")
+
+        click.echo(f"{job_id: >6} | {worker_amount: >13} | {status: >8}")
 
 
-@dataclass
-class Job:
-    id: int
-    name: str
-    status: str
+def get_job_ids() -> list[str]:
+    return ["job1", "job2", "job3", "job4", "job5"]
 
-
-@dataclass
-class User:
-    id: int
-    name: str
-    password: str
-    type: str
-
-
-def show_jobs():
-    pass
-
-
-jobs = [Job(i, str(f"Job_{i}"), "Alive") for i in range(5)]
-jobs.extend([Job(i, str(f"Job_{i}"), "Dead") for i in range(5, 8)])
 
 @cli.group()
-# @click.option('-c', prompt='Username', help='Calls the create-user function')
-# @click.option('-d', prompt='Username', help='Calls the delete-user function')
-# @click.option('-p', prompt='Username', help='Calls the show-users function')
 @pass_config
 def admin(config) -> None:
     """
@@ -312,21 +291,14 @@ def edit_user(user_id: int) -> None:
 
 
 @admin.command()
-def edit_nodes() -> None:
+@click.option('i', '--wid', help="Worker ID you want to edit.", type=str, required=True)
+def edit_worker(wid: str) -> None:
     """
-    Node configuration
+    Node configuration by worker id
     """
-    click.echo("Show all nodes")
     pass
+    # worker_to_be_deleted = get_worker_by_id(wid)
+    # MasterNode.terminate_worker(worker_to_be_deleted)
 
-
-
-
-def read_json_file(filename: str):
-    with open(filename, 'r') as file:
-        data = json.load(file)
-    return data
-
-
-def get_users(data: dict):
-    return data.get('users', [])
+# def get_worker(wid: str) -> Worker:
+#     return MasterNode.list_of_workers.get(wid)
