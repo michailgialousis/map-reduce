@@ -1,2 +1,4 @@
 
 default.etcd/
+.vscode/
+etcd_data/
