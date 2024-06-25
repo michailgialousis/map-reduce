@@ -119,7 +119,6 @@ def jobs(config) -> None:
 @click.option('-R', type=int, default='-',
               help='The amount of workers to spin up for reduce job.',
               required=True)
-@click.option('-w', '--wamount', type=int, default=10, help='The amount of workers to be run for this job.')
 @pass_config
 def run(config, i: click.File, o: click.File) -> None:
     """
