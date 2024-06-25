@@ -107,22 +107,23 @@ def jobs(config) -> None:
 
 
 @jobs.command()
-@click.option('--input', '-i', type=click.File('r'), default='-',
+@click.option('-i', type=click.File('r'), default='-',
               help='The input pickle file for the map/reduce functions for the job.',
               required=True)
-@click.option('-M', type=int, default='-',
+@click.option('-m', type=int, default='-',
               help='The amount of workers to spin up for map job.',
               required=True)
-@click.option('-R', type=int, default='-',
+@click.option('-r', type=int, default='-',
               help='The amount of workers to spin up for reduce job.',
               required=True)
 @pass_config
-def run(config, i: click.File, o: click.File) -> None:
+def run(config, i: click.File, m: int, r: int) -> None:
     """
     [-i=<*.pickle>] : input file for map-reduce functions\n
     [-o=<output_file.>] : output file for the result\n
     [-w=<worker_amount>] : amount of workers to be spun up
     """
+    click.echo(f"{i=} - Mappers : {m} - Reducers : {r}")
 
 
 @jobs.command()
