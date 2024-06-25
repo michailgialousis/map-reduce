@@ -108,10 +108,7 @@ def jobs(config) -> None:
 
 @jobs.command()
 @click.option('--input', '-i', type=click.File('r'), default='-',
-              help='The input file for the map/reduce functions for the job.',
-              required=True)
-@click.option('--output', '-o', type=click.File('w'), default='-',
-              help='The output file for the result of the job to be stored.',
+              help='The input pickle file for the map/reduce functions for the job.',
               required=True)
 @click.option('-M', type=int, default='-',
               help='The amount of workers to spin up for map job.',
