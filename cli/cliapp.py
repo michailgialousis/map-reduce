@@ -113,6 +113,12 @@ def jobs(config) -> None:
 @click.option('--output', '-o', type=click.File('w'), default='-',
               help='The output file for the result of the job to be stored.',
               required=True)
+@click.option('-M', type=int, default='-',
+              help='The amount of workers to spin up for map job.',
+              required=True)
+@click.option('-R', type=int, default='-',
+              help='The amount of workers to spin up for reduce job.',
+              required=True)
 @click.option('-w', '--wamount', type=int, default=10, help='The amount of workers to be run for this job.')
 @pass_config
 def run(config, i: click.File, o: click.File) -> None:
