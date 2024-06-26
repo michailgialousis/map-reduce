@@ -6,10 +6,15 @@ import subprocess
 import etcd3
 import math
 import dill
+import docker
 import xmlrpc
+import socket
+from contextlib import closing
 
 
 class Job:
+    IMAGE = "distr_worker"
+
     class Worker:
         def __init__(self):
             self.status = ""
@@ -25,8 +30,16 @@ class Job:
         self.F = f
         self.R = r
         self.M = m
-        self.mappers = []
+        self.etcd_client = etcd3.client()
+        self.mappers: list[self.Worker] = []
         self.reducers = []
+
+    @staticmethod
+    def find_free_port():
+        with closing(socket.socket(socket.AF_INET, socket.SOCK_STREAM)) as s:
+            s.bind(("", 0))
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            return s.getsockname()[1]
 
     def split_file(self):
         fsize = os.path.getsize(self.F)
@@ -47,7 +60,23 @@ class Job:
                     g.write(bytes_read)
 
     def instantiate_mapper(self):
-        raise NotImplementedError
+        docker_client = docker.from_env()
+        port = self.find_free_port()
+
+        container = docker_client.containers.run(
+            self.IMAGE, detatch=True, ports={"19921/tcp": port}
+        )
+
+        for w in self.mappers:
+            # provision worker
+            args = {
+                "worker_id": str(uuid.uuid4()),
+                "job_id": self.id,
+                "worker_type": "map",
+                "job_obj": "",
+                "fin": w.input,
+                "fout": "",
+            }
 
     def watch_mappers(self):
         raise NotImplementedError
