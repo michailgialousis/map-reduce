@@ -1,3 +1,4 @@
+import time
 import uuid
 import sys
 import os
@@ -7,6 +8,10 @@ import etcd3
 import math
 import dill
 import xmlrpc
+
+# not sure if this is the correct host-port
+HOSTNAME = "0.0.0.0"
+PORT = 19921
 
 
 class Job:
@@ -20,6 +25,7 @@ class Job:
             self.output = None
 
     def __init__(self, f, m, r):
+        self.etcd_client = etcd3.client()
         self.id = str(uuid.uuid4())
         self.status = "Running"
         self.F = f
@@ -46,20 +52,24 @@ class Job:
                 with open(split, "wb") as g:
                     g.write(bytes_read)
 
-    def instantiate_mapper(self):
+    def instantiate_mapper(self, mapper):
         raise NotImplementedError
 
     def watch_mappers(self):
         raise NotImplementedError
 
-    def instantiate_reducer(self):
+    def instantiate_reducer(self, reducer):
         raise NotImplementedError
 
     def watch_reducers(self):
         raise NotImplementedError
 
     def create_reducers(self):
-        raise NotImplementedError
+        for _ in range(self.R):
+            reducer = self.Worker()
+            reducer.id = str(uuid.uuid4())
+            reducer.job_id = self.id
+            self.reducers.append(reducer)
 
     def create_mappers(self):
         for _ in range(self.M):
@@ -67,6 +77,50 @@ class Job:
             mapper.id = str(uuid.uuid4())
             mapper.job_id = self.id
             self.mappers.append(mapper)
+
+    def partition_keys(self):
+        keys = {}
+        for key, _ in self.etcd_client.get_prefix(f"{self.id}/map"):
+            key_decoded = key.decode()
+            if "map/key_" in key_decoded:
+                key_parts = key_decoded.split("/")
+                key_name = key_parts[-1]
+                partition = hash(key_name) % self.R
+                if partition not in keys:
+                    keys[partition] = []
+                keys[partition].append(key_name)
+        return keys
+
+    def ping_worker(self, worker):
+        raise NotImplementedError
+
+    def monitor_workers(self, workers, timeout=5):
+        for worker in workers:
+            if not self.ping_worker(worker):
+                time.sleep(timeout)
+                if not self.ping_worker(worker):
+                    worker.status = "Failed"
+                    self.etcd_client.put(f"{worker.job_id}/{worker.id}/status", "Failed")
+                else:
+                    worker.status = "Running"
+            else:
+                worker.status = "Running"
+
+    def reschedule_worker(self, worker):
+        new_worker = self.Worker()
+        new_worker.id = str(uuid.uuid4())
+        new_worker.job_id = self.id
+        new_worker.type = worker.type
+        new_worker.input = worker.input
+        new_worker.output = worker.output
+
+        if worker.type == "map":
+            self.mappers.append(new_worker)
+            self.instantiate_mapper(new_worker)
+        elif worker.type == "reducer":
+            # needs to take the partitioned keys from the failed worker somehow or does it
+            self.reducers.append(new_worker)
+            self.instantiate_reducer(new_worker)
 
 
 def main(f: str, m: int, r: int):
