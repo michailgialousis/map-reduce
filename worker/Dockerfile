@@ -1,8 +1,14 @@
 FROM python:3.12.3-alpine3.20
 
-RUN mkdir /app
-ADD ./worker.py /app/worker.py
+RUN apk add --no-cache gcc musl-dev libffi-dev git
+
+WORKDIR /app
+
+COPY requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY worker.py /app/worker.py
 
 EXPOSE 19921
 
-CMD [ "python", "./app/worker.py" ]
+CMD ["python", "worker.py"]
