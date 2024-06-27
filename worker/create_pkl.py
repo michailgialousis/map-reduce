@@ -26,7 +26,7 @@ class Job:
             for word in string.split()
         ]
 
-        return words[:20_000]
+        return words[:5_000]
 
     def reduce(self, input):
         # Group the list by word
@@ -51,6 +51,5 @@ job.input = "/tmp/TFOTR.txt"
 job.output = "/tmp/out"
 
 pkl = dill.dumps(job)
-pickletools.dis(pkl)
 pkl_out = base64.b64encode(pkl).decode()
 print(pkl_out)

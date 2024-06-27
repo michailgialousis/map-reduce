@@ -2,6 +2,9 @@ import click
 import requests
 import etcd3
 import os
+import shlex
+
+import subprocess
 from dotenv import load_dotenv, set_key
 from datetime import datetime, timedelta
 from kubernetes import config
@@ -10,10 +13,10 @@ import master.master as master
 
 class SessionChecker:
     def __init__(self):
-        self.ENV_FILE = '.env'
-        self.TOKEN_KEY = 'MY_TOKEN'
-        self.LAST_INTERACTION_KEY = 'LAST_INTERACTION'
-        self.TIME_FORMAT = '%Y-%m-%d %H:%M:%S'
+        self.ENV_FILE = ".env"
+        self.TOKEN_KEY = "MY_TOKEN"
+        self.LAST_INTERACTION_KEY = "LAST_INTERACTION"
+        self.TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
         load_dotenv()
 
     def get_last_interaction(self):
@@ -68,7 +71,7 @@ class CredentialExistsException(Exception):
 
 
 class BadIDException(Exception):
-    """Exception raised for bad id given """
+    """Exception raised for bad id given"""
 
     def __str__(self):
         return "BadIDException: Invalid id provided."
@@ -118,8 +121,14 @@ def logout(config) -> None:
 
 
 @cli.command()
-@click.option('--name', prompt='Username', help='The name of the user', required=True)
-@click.option('--passw', prompt='Password', hide_input=True, help='The password of the user', required=True)
+@click.option("--name", prompt="Username", help="The name of the user", required=True)
+@click.option(
+    "--passw",
+    prompt="Password",
+    hide_input=True,
+    help="The password of the user",
+    required=True,
+)
 @pass_config
 def login(config, name: str, passw: str) -> None:
     """
@@ -130,11 +139,13 @@ def login(config, name: str, passw: str) -> None:
     # New users shall be created by the Authentication Service and will have a unique username.
 
     try:
-        data = {"username": name,
-                "password": passw}
+        data = {"username": name, "password": passw}
 
-        response = requests.post(url="http://127.0.0.1:5000/login", headers={"Content-Type": "application/json"},
-                                 json=data)
+        response = requests.post(
+            url="http://127.0.0.1:5000/login",
+            headers={"Content-Type": "application/json"},
+            json=data,
+        )
 
         # click.echo(response.status_code)
 
@@ -143,7 +154,7 @@ def login(config, name: str, passw: str) -> None:
 
         # click.echo(f"Username: {name} - Password: {passw} - Token: {response.json()['token']}")
 
-        session_checker.save_token(response.json()['token'])
+        session_checker.save_token(response.json()["token"])
         click.echo(f"User [{name}] successfully logged in...")
 
     except BadCredentialsException as e:
@@ -160,15 +171,27 @@ def jobs(config) -> None:
 
 
 @jobs.command()
-@click.option('-m', type=int, default='-',
-              help='The amount of workers to spin up for map job.',
-              required=True)
-@click.option('-r', type=int, default='-',
-              help='The amount of workers to spin up for reduce job.',
-              required=True)
-@click.option('-i', type=click.File('r'), default='-',
-              help='The input pickle file for the map/reduce functions for the job.',
-              required=True)
+@click.option(
+    "-m",
+    type=int,
+    default="-",
+    help="The amount of workers to spin up for map job.",
+    required=True,
+)
+@click.option(
+    "-r",
+    type=int,
+    default="-",
+    help="The amount of workers to spin up for reduce job.",
+    required=True,
+)
+@click.option(
+    "-i",
+    type=click.File("r"),
+    default="-",
+    help="The input pickle file for the map/reduce functions for the job.",
+    required=True,
+)
 @pass_config
 def run(config, i: click.File, m: int, r: int) -> None:
     """
@@ -177,10 +200,17 @@ def run(config, i: click.File, m: int, r: int) -> None:
     [-i=<base64_encoded_string>] : base64 encoded pickle file for the map/reduce functions for the job.
     """
     click.echo(f"Mappers : {m} - Reducers : {r} - Byte Code String : {i=}")
+    cmd = shlex.split(f"python master/master.py {m} {r} {i} | tee master.log")
+    subprocess.run(cmd)
 
 
 @jobs.command()
-@click.option('--jid', help="Job ID for the job you want information displayed.", type=str, required=False)
+@click.option(
+    "--jid",
+    help="Job ID for the job you want information displayed.",
+    type=str,
+    required=False,
+)
 def show(jid: str) -> None:
     """
     [--jid=<job_id>] : Shows one current running jobs with job id = <job_id>
@@ -250,28 +280,36 @@ def admin(config) -> None:
 
 
 @admin.command()
-@click.option('--name', prompt='Username', help='The name of the user', required=True)
-@click.option('--email', prompt='Email', help='The email of the user', required=True)
-@click.option('--passw', prompt='Password', hide_input=True, help='The password of the user', required=True)
-@click.option('-a', is_flag=True, default=False)
+@click.option("--name", prompt="Username", help="The name of the user", required=True)
+@click.option("--email", prompt="Email", help="The email of the user", required=True)
+@click.option(
+    "--passw",
+    prompt="Password",
+    hide_input=True,
+    help="The password of the user",
+    required=True,
+)
+@click.option("-a", is_flag=True, default=False)
 @pass_config
 def create_user(config, name: str, email: str, passw: str, a: bool) -> None:
     """
     Creates user
     """
-    role = 'admin' if a else 'plain'
+    role = "admin" if a else "plain"
 
     try:
-        data = {"username": name,
-                "email": email,
-                "password": passw,
-                "role": role}
+        data = {"username": name, "email": email, "password": passw, "role": role}
 
         token = session_checker.get_token()
 
-        response = requests.post(url="http://127.0.0.1:5000/register",
-                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
-                                 json=data)
+        response = requests.post(
+            url="http://127.0.0.1:5000/register",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+            },
+            json=data,
+        )
 
         click.echo(response.status_code)
 
@@ -287,7 +325,14 @@ def create_user(config, name: str, email: str, passw: str, a: bool) -> None:
 
 
 @admin.command()
-@click.option('--user_id', '--id', prompt='ID', type=int, help='The id of the user you want to edit', required=True)
+@click.option(
+    "--user_id",
+    "--id",
+    prompt="ID",
+    type=int,
+    help="The id of the user you want to edit",
+    required=True,
+)
 def delete_user(user_id: int) -> None:
     """
     Deletes user with specified user id
@@ -295,9 +340,14 @@ def delete_user(user_id: int) -> None:
     try:
         data = {"id": user_id}
         token = session_checker.get_token()
-        response = requests.delete(url="http://127.0.0.1:5000/delete_user",
-                                   headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
-                                   json=data)
+        response = requests.delete(
+            url="http://127.0.0.1:5000/delete_user",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+            },
+            json=data,
+        )
 
         click.echo(response.status_code)
 
@@ -321,18 +371,24 @@ def show_users() -> None:
     """
     try:
         token = session_checker.get_token()
-        response = requests.get("http://127.0.0.1:5000/users", headers={"Authorization": f"Bearer {token}"})
+        response = requests.get(
+            "http://127.0.0.1:5000/users", headers={"Authorization": f"Bearer {token}"}
+        )
 
         click.echo(response.status_code)
 
         if response.status_code != 200:
             raise BadCredentialsException
 
-        click.echo("ID    |  Name                |  Email               | Role          "
-                   "\n---------------------------------------------------------")
+        click.echo(
+            "ID    |  Name                |  Email               | Role          "
+            "\n---------------------------------------------------------"
+        )
 
         for user in response.json():
-            click.echo(f"{user['id'] : 5} | {user['username'] : <20} | {user['email'] : <20} | {user['role'] : <10}")
+            click.echo(
+                f"{user['id'] : 5} | {user['username'] : <20} | {user['email'] : <20} | {user['role'] : <10}"
+            )
     except BadCredentialsException as e:
         print(e)
 
@@ -340,7 +396,14 @@ def show_users() -> None:
 
 
 @admin.command()
-@click.option('--user_id', '--id', prompt='ID', type=int, help='The id of the user you want to edit', required=True)
+@click.option(
+    "--user_id",
+    "--id",
+    prompt="ID",
+    type=int,
+    help="The id of the user you want to edit",
+    required=True,
+)
 def edit_user(user_id: int) -> None:
     """
     Edits user by id
@@ -348,9 +411,14 @@ def edit_user(user_id: int) -> None:
     try:
         data = {"id": user_id}
         token = session_checker.get_token()
-        response = requests.post(url="http://127.0.0.1:5000/edit_user",
-                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
-                                 json=data)
+        response = requests.post(
+            url="http://127.0.0.1:5000/edit_user",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+            },
+            json=data,
+        )
 
         click.echo(response.status_code)
 
@@ -366,7 +434,7 @@ def edit_user(user_id: int) -> None:
 
 
 @admin.command()
-@click.option('i', '--wid', help="Worker ID you want to edit.", type=str, required=True)
+@click.option("i", "--wid", help="Worker ID you want to edit.", type=str, required=True)
 def edit_worker(wid: str) -> None:
     """
     Node configuration by worker id
@@ -375,7 +443,6 @@ def edit_worker(wid: str) -> None:
     pass
     # worker_to_be_deleted = get_worker_by_id(wid)
     # MasterNode.terminate_worker(worker_to_be_deleted)
-
 
 
 # def get_worker(wid: str) -> Worker:
