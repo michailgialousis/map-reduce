@@ -5,6 +5,7 @@ import os
 from dotenv import load_dotenv, set_key
 from datetime import datetime, timedelta
 from kubernetes import config
+import master.master as master
 
 
 class SessionChecker:
@@ -48,7 +49,7 @@ class SessionChecker:
 
 config.load_kube_config()
 # client = etcd3.client()
-client = etcd3.client(host="127.0.0.1", port=58317)
+etcd_client = etcd3.client(host="127.0.0.1", port=58317)
 session_checker = SessionChecker()
 
 
@@ -187,25 +188,31 @@ def show(jid: str) -> None:
     # job = get_job_by_id(jid)
     # worker_ids = job.worker_ids
 
-    worker_amount = int(client.get(f"{jid}/workers/len/")[0])
-    status = client.get(f"{jid}/status/")[0].decode("utf-8")
-    click.echo("JOB ID | WORKER AMOUNT |  STATUS ")
-    click.echo(f"{jid: >6} | {worker_amount: >13} | {status: >8}")
-    click.echo("Workers:\n---------------------------------------------")
-    for i in range(worker_amount):
-        worker_name = f"worker_100{i}"
-        key_value_amount = int(client.get(f"{jid}/{worker_name}/keys/len/")[0].decode("utf-8"))
-        status = client.get(f"{jid}/{worker_name}/status/")[0].decode("utf-8")
-        worker_type = client.get(f"{jid}/{worker_name}/type/")[0].decode("utf-8")
+    # etcd_client.get_prefix(self.job_id, keys_only=True)
+    for mapper in master.Job.mappers:
+        print(f"Mapper : {mapper.id}]")
+        status, _ = etcd_client.get(f"{jid}/{mapper.id}/status/")
+        print(status)
 
-        click.echo(
-            f"Worker : {worker_name} - <key,value> amount : {key_value_amount} - status : {status} - type : {worker_type}")
-        for j in range(key_value_amount):
-            key = client.get(f"{jid}/{worker_name}/{f"key_{j}"}/")[0].decode("utf-8")
-            value = client.get(f"{jid}/{worker_name}/{f"value_{j}"}/")[0].decode("utf-8")
-
-            click.echo(f"key : {key} | value : {value}")
-        click.echo("---------------------------------------------")
+    # worker_amount = int(client.get(f"{jid}/workers/len/")[0])
+    # status = client.get(f"{jid}/status/")[0].decode("utf-8")
+    # click.echo("JOB ID | WORKER AMOUNT |  STATUS ")
+    # click.echo(f"{jid: >6} | {worker_amount: >13} | {status: >8}")
+    # click.echo("Workers:\n---------------------------------------------")
+    # for i in range(worker_amount):
+    #     worker_name = f"worker_100{i}"
+    #     key_value_amount = int(client.get(f"{jid}/{worker_name}/keys/len/")[0].decode("utf-8"))
+    #     status = client.get(f"{jid}/{worker_name}/status/")[0].decode("utf-8")
+    #     worker_type = client.get(f"{jid}/{worker_name}/type/")[0].decode("utf-8")
+    #
+    #     click.echo(
+    #         f"Worker : {worker_name} - <key,value> amount : {key_value_amount} - status : {status} - type : {worker_type}")
+    #     for j in range(key_value_amount):
+    #         key = client.get(f"{jid}/{worker_name}/{f"key_{j}"}/")[0].decode("utf-8")
+    #         value = client.get(f"{jid}/{worker_name}/{f"value_{j}"}/")[0].decode("utf-8")
+    #
+    #         click.echo(f"key : {key} | value : {value}")
+    #     click.echo("---------------------------------------------")
 
     session_checker.save_last_interaction()
 
@@ -220,9 +227,9 @@ def show_all() -> None:
     click.echo("JOB ID | WORKER AMOUNT |  STATUS ")
     click.echo("-" * 36)
     for job_id in job_ids:
-        worker_amount = int(client.get(f"{job_id}/workers/len/")[0])
+        worker_amount = int(etcd_client.get(f"{job_id}/workers/len/")[0])
 
-        status = client.get(f"{job_id}/status/")[0].decode("utf-8")
+        status = etcd_client.get(f"{job_id}/status/")[0].decode("utf-8")
 
         click.echo(f"{job_id: >6} | {worker_amount: >13} | {status: >8}")
 

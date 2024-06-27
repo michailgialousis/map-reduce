@@ -1,4 +1,6 @@
 import string
+import uuid
+from master.master import Job
 import etcd3
 import random
 
@@ -35,27 +37,30 @@ def generate_keys(worker_type: str, worker_uuid: str):
     client.put(f"{worker_uuid}/type/", worker_type)
     client.put(f"{worker_uuid}/keys/len/", str(len(words)))
 
+self.etcd_client.put(f"{self.job_id}/{self.id}/prov_status", "Provisioned")
+self.etcd_client.put(f"{self.job_id}/{self.id}/status", "Idle")
+self.etcd_client.put(f"{self.job_id}/{self.id}/type", f"{self.type}")
+self.etcd_client.put(f"{self.job_id}/{self.id}/input", f"{self.input}")
+self.etcd_client.put(f"{self.job_id}/{self.id}/output", f"{self.output}")
+
 
 def populate_etcd_keys():
-    job_ids = ["job1", "job2", "job3", "job4", "job5"]
+    job_list = []
 
-    for job_id in job_ids:
-        # worker_amount = random.randint(3, 5)
-        worker_amount = 3
+    for _ in range(job_num):
+        job = Job(f, m, r)
+
+        current_job = Job()
         for i in range(worker_amount):
-            worker_name = f"worker_100{i}"
-            # key_value_amount = random.randint(3, 5)
+            worker_id = f"worker_100{i}"
             key_value_amount = 4
             for j in range(key_value_amount):
                 key_name = f"key_{j}"
-                value_name = f"value_{j}"
+                client.put(f"{job_id}/{worker_id}/{key_name}/{generate_word(5)}", 1)
 
-                client.put(f"{job_id}/{worker_name}/{key_name}/", generate_word(5))
-                client.put(f"{job_id}/{worker_name}/{value_name}/", str(random.randint(1, 4)))
-
-            client.put(f"{job_id}/{worker_name}/keys/len/", str(key_value_amount))
-            client.put(f"{job_id}/{worker_name}/type/", "mapper")
-            client.put(f"{job_id}/{worker_name}/status/", "Running Mapping Task")
+            client.put(f"{job_id}/{worker_id}/keys/len/", str(key_value_amount))
+            client.put(f"{job_id}/{worker_id}/type/", "mapper")
+            client.put(f"{job_id}/{worker_id}/status/", "Running Mapping Task")
         client.put(f"{job_id}/workers/len/", str(worker_amount))
         client.put(f"{job_id}/status/", "Running")
 
