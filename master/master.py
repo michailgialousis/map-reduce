@@ -3,11 +3,15 @@ import sys
 import os
 import argparse
 import subprocess
+import time
 import etcd3
 import math
 import dill
+from pprint import pprint
 import docker
-import xmlrpc
+import base64
+import xmlrpc.client
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import socket
 from contextlib import closing
 
@@ -17,22 +21,34 @@ class Job:
 
     class Worker:
         def __init__(self):
+            self.port = -1
             self.status = ""
             self.type: str = ""
             self.id: str = ""
             self.job_id: str = ""
             self.input = None
+            self.container = None
             self.output = None
 
-    def __init__(self, f, m, r):
+    def __init__(self, s, m, r):
         self.id = str(uuid.uuid4())
         self.status = "Running"
-        self.F = f
+        self.obj = dill.loads(base64.b64decode(s))
+        self.s = s
         self.R = r
         self.M = m
-        self.etcd_client = etcd3.client()
-        self.mappers: list[self.Worker] = []
-        self.reducers = []
+        self.funcs = []
+        self.etcd_client = etcd3.client(
+            grpc_options={"grpc.MaxCallRecvMsgSize": 19733948}.items()
+        )
+        self.mappers: list[self.Worker] = []  # type: ignore
+        self.reducers = {}
+
+    @staticmethod
+    def hash(key: str | int):
+        if key.isinstance() == "int":  # type: ignore
+            key = str(key)
+        return sum([int(x) for x in key])  # type: ignore
 
     @staticmethod
     def find_free_port():
@@ -42,41 +58,75 @@ class Job:
             return s.getsockname()[1]
 
     def split_file(self):
-        fsize = os.path.getsize(self.F)
+        fsize = os.path.getsize(self.obj.input)
         chunk_size = fsize // self.M
         remainder = fsize % self.M
 
         self.create_mappers()
 
-        with open(self.F, "rb") as f:
+        with open(self.obj.input, "rb") as f:
+            # create directory for split files:
+            job_path = os.path.join(os.path.dirname(self.obj.input), f"distr_{self.id}")
+            os.makedirs(job_path)
+
             for i, mapper in enumerate(self.mappers):
                 bytes_read = f.read(
                     chunk_size + remainder if (i == chunk_size - 1) else chunk_size
                 )
-                filename = f"{os.path.basename(self.F)}_{mapper.id}"
-                split = os.path.join(os.path.dirname(self.F), filename)
+                filename = f"{os.path.basename(self.obj.input)}_{mapper.id}"
+                split = os.path.join(job_path, filename)
                 mapper.input = split
                 with open(split, "wb") as g:
                     g.write(bytes_read)
 
     def instantiate_mapper(self):
         docker_client = docker.from_env()
-        port = self.find_free_port()
-
-        container = docker_client.containers.run(
-            self.IMAGE, detatch=True, ports={"19921/tcp": port}
-        )
 
         for w in self.mappers:
+            port = self.find_free_port()
+
+            container = docker_client.containers.run(
+                self.IMAGE,
+                detach=True,
+                auto_remove=True,
+                ports={"19921/tcp": port},
+                volumes={w.input: {"bind": w.input, "mode": "ro"}},
+            )
+            w.port = port
+            w.container = container
             # provision worker
             args = {
-                "worker_id": str(uuid.uuid4()),
+                "worker_id": w.id,
                 "job_id": self.id,
                 "worker_type": "map",
-                "job_obj": "",
+                "job_obj": self.s,
                 "fin": w.input,
                 "fout": "",
             }
+
+            time.sleep(1)
+            rpc_client = xmlrpc.client.ServerProxy(f"http://localhost:{port}")
+
+            while rpc_client.ping()[1] != "pong":  # type: ignore
+                time.sleep(1)
+
+            print(f"Instantiated: {rpc_client.provision_worker(*args.values())}")
+
+        for m in self.mappers:
+            # get provision status:
+            key = f"{self.id}/{m.id}/prov_status"
+            status = self.etcd_client.get(key)[0].decode()  # type: ignore
+            if status != "Provisioned":
+                print(f"Map Worker: {m.id} failed to provision")
+                # TODO: Reprovision
+
+        def do_map(id, port):
+            rpc_client = xmlrpc.client.ServerProxy(f"http://localhost:{port}")
+            return (id, rpc_client.worker_func())
+
+        with ThreadPoolExecutor() as executor:
+            for m in self.mappers:
+                self.funcs += [executor.submit(do_map, m.id, m.port)]
 
     def watch_mappers(self):
         raise NotImplementedError
@@ -88,7 +138,11 @@ class Job:
         raise NotImplementedError
 
     def create_reducers(self):
-        raise NotImplementedError
+        for i in range(self.R):
+            reducer = self.Worker()
+            reducer.id = str(uuid.uuid4())
+            reducer.job_id = self.id
+            self.reducers[i] = reducer.id
 
     def create_mappers(self):
         for _ in range(self.M):
@@ -97,13 +151,47 @@ class Job:
             mapper.job_id = self.id
             self.mappers.append(mapper)
 
+    def shuffle(self):
+        for key in self.etcd_client.get_prefix(f"{self.id}/", keys_only=True):
+            # df412e0d-d5ba-438d-ae8e-f593802d8052/26437f69-bb20-4ee4-9d5d-9cd717548ed6/map/key_0/t
+            chunks = key[1].key.decode().split("/")
+            if chunks[2] != "map" or len(chunks) != 5:
+                # need only the map keys
+                continue
 
-def main(f: str, m: int, r: int):
+            # build etcd key KEY what
+            k = chunks[4]
+            hash_res = hash(k) % len(self.reducers)
+
+
+def main(s: str, m: int, r: int):
     # Create Job
-    job = Job(f, m, r)
-    job.split_file()
+    try:
+        job = Job(s, m, r)
+        print(f"Job Started: {job.id}")
+        job.split_file()
+        print("Split done")
+        job.instantiate_mapper()
+        print(f"Mappers Instantiated. Joining")
+
+        for future in as_completed(job.funcs):
+            _ = future.result()
+            # print(res)
+
+        for m in job.mappers:
+            status = job.etcd_client.get(f"{job.id}/{m.id}/status")  # type: ignore
+            print(f"Worker {m.id} Status: {status[0].decode()}")  # type: ignore
+
+        job.shuffle()
+
+    finally:
+        for m in job.mappers:
+            m.container.stop(timeout=0)  # type: ignore
 
 
 if __name__ == "__main__":
-    f, m, r = sys.argv[1:4]
-    main(f, int(m), int(r))  # type: ignore
+    # m, r, s = sys.argv[1:4]
+    m = 4
+    r = 2
+    s = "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"
+    main(s, int(m), int(r))  # type: ignore
