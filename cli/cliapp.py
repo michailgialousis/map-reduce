@@ -1,23 +1,53 @@
-from dataclasses import dataclass
-from dotenv import load_dotenv
-import requests
+import sys
 import click
-import os
+import requests
 import etcd3
+import os
+from dotenv import load_dotenv, set_key
+from datetime import datetime, timedelta
+
+
+class SessionChecker:
+    def __init__(self):
+        self.ENV_FILE = '.env'
+        self.TOKEN_KEY = 'MY_TOKEN'
+        self.LAST_INTERACTION_KEY = 'LAST_INTERACTION'
+        self.TIME_FORMAT = '%Y-%m-%d %H:%M:%S'
+        load_dotenv()
+
+    def get_last_interaction(self):
+        last_interaction_str = os.getenv(self.LAST_INTERACTION_KEY)
+        if last_interaction_str:
+            return datetime.strptime(last_interaction_str, self.TIME_FORMAT)
+        return None
+
+    def save_last_interaction(self) -> None:
+        now = datetime.now().strftime(self.TIME_FORMAT)
+        set_key(self.ENV_FILE, self.LAST_INTERACTION_KEY, now)
+
+    def can_run_again(self) -> bool:
+        last_interaction = self.get_last_interaction()
+        if last_interaction:
+            if datetime.now() - last_interaction > timedelta(minutes=10):
+                return False
+        return True
+
+    def get_token(self):
+        return os.getenv(self.TOKEN_KEY) if os.path.isfile(self.ENV_FILE) else ""
+
+    def save_token(self, token) -> None:
+        set_key(self.ENV_FILE, self.TOKEN_KEY, token)
+        self.save_last_interaction()
+
+    def logout(self) -> bool:
+        if os.path.exists(self.ENV_FILE):
+            os.remove(self.ENV_FILE)
+            return True
+        return False
+
 
 client = etcd3.client()
-
-if os.path.isfile(".env"):
-    # print(f"The file exists.")
-    # Load environment variables from .env file
-    load_dotenv()
-
-    # Retrieve the token
-    token = os.getenv('MY_TOKEN')
-    # click.echo(f"Token : {token}")
-else:
-    # print(".env file does not exist.")
-    token = ""
+session_checker = SessionChecker()
 
 
 class BadCredentialsException(Exception):
@@ -61,6 +91,27 @@ def cli(config):
 
     # click.echo("INF-419 Principles of Distributed Systems Class Project 2024")
     # click.echo("Implementation of Map-Reduce on Kubernetes")
+    if not session_checker.can_run_again():
+        click.echo("Session token expired, login again.")
+        session_checker.logout()
+        exit(1)
+
+
+@cli.command()
+@pass_config
+def logout(config) -> None:
+    """
+    Log out user, delete session token
+    """
+
+    # if os.path.exists(ENV_FILE):
+    #     os.remove(ENV_FILE)
+    #     click.echo("Logged out successfully...")
+
+    if session_checker.logout():
+        click.echo("Logged out successfully...")
+    else:
+        click.echo("Logout failed...")
 
 
 @cli.command()
@@ -82,16 +133,15 @@ def login(config, name: str, passw: str) -> None:
         response = requests.post(url="http://127.0.0.1:5000/login", headers={"Content-Type": "application/json"},
                                  json=data)
 
-        click.echo(response.status_code)
+        # click.echo(response.status_code)
 
         if response.status_code != 200:
             raise BadCredentialsException
 
-        click.echo(f"Username: {name} - Password: {passw} - Token: {response.json()['token']}")
-        click.echo("User successfully logged in...")
+        # click.echo(f"Username: {name} - Password: {passw} - Token: {response.json()['token']}")
 
-        with open('.env', 'w') as f:
-            f.write(f'MY_TOKEN={response.json()['token']}')
+        session_checker.save_token(response.json()['token'])
+        click.echo(f"User [{name}] successfully logged in...")
 
     except BadCredentialsException as e:
         print(e)
@@ -107,23 +157,23 @@ def jobs(config) -> None:
 
 
 @jobs.command()
-@click.option('-i', type=click.File('r'), default='-',
-              help='The input pickle file for the map/reduce functions for the job.',
-              required=True)
 @click.option('-m', type=int, default='-',
               help='The amount of workers to spin up for map job.',
               required=True)
 @click.option('-r', type=int, default='-',
               help='The amount of workers to spin up for reduce job.',
               required=True)
+@click.option('-i', type=click.File('r'), default='-',
+              help='The input pickle file for the map/reduce functions for the job.',
+              required=True)
 @pass_config
 def run(config, i: click.File, m: int, r: int) -> None:
     """
-    [-i=<*.pickle>] : input file for map-reduce functions\n
-    [-o=<output_file.>] : output file for the result\n
-    [-w=<worker_amount>] : amount of workers to be spun up
+    [-m=<mapper_amount>] : amount of mappers to spinup\n
+    [-r=<reducer_amount>] : amount of reduces to spinup\n
+    [-i=<base64_encoded_string>] : base64 encoded pickle file for the map/reduce functions for the job.
     """
-    click.echo(f"{i=} - Mappers : {m} - Reducers : {r}")
+    click.echo(f"Mappers : {m} - Reducers : {r} - Byte Code String : {i=}")
 
 
 @jobs.command()
@@ -155,6 +205,8 @@ def show(jid: str) -> None:
             click.echo(f"key : {key} | value : {value}")
         click.echo("---------------------------------------------")
 
+    session_checker.save_last_interaction()
+
 
 @jobs.command()
 def show_all() -> None:
@@ -171,6 +223,8 @@ def show_all() -> None:
         status = client.get(f"{job_id}/status/")[0].decode("utf-8")
 
         click.echo(f"{job_id: >6} | {worker_amount: >13} | {status: >8}")
+
+    session_checker.save_last_interaction()
 
 
 def get_job_ids() -> list[str]:
@@ -204,6 +258,8 @@ def create_user(config, name: str, email: str, passw: str, a: bool) -> None:
                 "password": passw,
                 "role": role}
 
+        token = session_checker.get_token()
+
         response = requests.post(url="http://127.0.0.1:5000/register",
                                  headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
                                  json=data)
@@ -218,6 +274,7 @@ def create_user(config, name: str, email: str, passw: str, a: bool) -> None:
 
     except CredentialExistsException as e:
         click.echo("Username and/or Email already exists...")
+    session_checker.save_last_interaction()
 
 
 @admin.command()
@@ -228,7 +285,7 @@ def delete_user(user_id: int) -> None:
     """
     try:
         data = {"id": user_id}
-
+        token = session_checker.get_token()
         response = requests.delete(url="http://127.0.0.1:5000/delete_user",
                                    headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
                                    json=data)
@@ -242,6 +299,7 @@ def delete_user(user_id: int) -> None:
 
     except BadIDException as e:
         print(e)
+    session_checker.save_last_interaction()
 
 
 # client.get(f"{worker_id}/status")
@@ -253,6 +311,7 @@ def show_users() -> None:
     Shows all users
     """
     try:
+        token = session_checker.get_token()
         response = requests.get("http://127.0.0.1:5000/users", headers={"Authorization": f"Bearer {token}"})
 
         click.echo(response.status_code)
@@ -268,6 +327,8 @@ def show_users() -> None:
     except BadCredentialsException as e:
         print(e)
 
+    session_checker.save_last_interaction()
+
 
 @admin.command()
 @click.option('--user_id', '--id', prompt='ID', type=int, help='The id of the user you want to edit', required=True)
@@ -277,7 +338,7 @@ def edit_user(user_id: int) -> None:
     """
     try:
         data = {"id": user_id}
-
+        token = session_checker.get_token()
         response = requests.post(url="http://127.0.0.1:5000/edit_user",
                                  headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
                                  json=data)
@@ -292,6 +353,8 @@ def edit_user(user_id: int) -> None:
     except BadIDException as e:
         print(e)
 
+    session_checker.save_last_interaction()
+
 
 @admin.command()
 @click.option('i', '--wid', help="Worker ID you want to edit.", type=str, required=True)
@@ -299,6 +362,7 @@ def edit_worker(wid: str) -> None:
     """
     Node configuration by worker id
     """
+    session_checker.save_last_interaction()
     pass
     # worker_to_be_deleted = get_worker_by_id(wid)
     # MasterNode.terminate_worker(worker_to_be_deleted)
