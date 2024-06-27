@@ -3,6 +3,7 @@ import requests
 import etcd3
 import os
 import shlex
+import uuid
 
 import subprocess
 from dotenv import load_dotenv, set_key
@@ -53,7 +54,7 @@ class SessionChecker:
 
 config.load_kube_config()
 # client = etcd3.client()
-etcd_client = etcd3.client(host="127.0.0.1", port=58317)
+etcd_client = etcd3.client()
 session_checker = SessionChecker()
 
 
@@ -200,9 +201,12 @@ def run(config, i: str, m: int, r: int) -> None:
     [-r=<reducer_amount>] : amount of reduces to spinup\n
     [-i=<base64_encoded_string>] : base64 encoded pickle file for the map/reduce functions for the job.
     """
-    click.echo(f"Mappers : {m} - Reducers : {r} - Byte Code String : {i=}")
-    cmd = shlex.split(f"python master/master.py {m} {r} {i} | tee /tmp/master.log")
+    # click.echo(f"Mappers : {m} - Reducers : {r} - Byte Code String : {i=}")
+    job_id = str(uuid.uuid4())
+    cmd = shlex.split(f"python master/master.py {m} {r} {i} {job_id}")
+
     subprocess.Popen(cmd, close_fds=True, stdout=subprocess.DEVNULL)
+    click.echo(f"New Job Spawned: {job_id}")
 
 
 @jobs.command()
@@ -220,10 +224,29 @@ def show(jid: str) -> None:
     # worker_ids = job.worker_ids
 
     # etcd_client.get_prefix(self.job_id, keys_only=True)
-    for mapper in master.Job.mappers:
-        print(f"Mapper : {mapper.id}]")
-        status, _ = etcd_client.get(f"{jid}/{mapper.id}/status/")
-        print(status)
+
+    # /job_id/type/type_i/uuid
+    # /job_id/type/type_i/uuid
+
+    # Search for mappers
+    for m in etcd_client.get_prefix(f"{jid}/mapper"):
+        try:
+            m_uuid = m[0].decode()
+
+            key = f"{jid}/{m_uuid}/status"
+            m_status = etcd_client.get(key)[0].decode()  # type: ignore
+            print(f"Mapper {m_uuid} w/ Status {m_status}")
+        except AttributeError:
+            pass
+
+    for r in etcd_client.get_prefix(f"{jid}/reducer"):
+        try:
+            r_uuid = r[0].decode()
+            r_status = etcd_client.get(f"{jid}/{r_uuid}/status")[0].decode()  # type: ignore
+
+            print(f"Reducer {r_uuid} w/ Status {r_status}")
+        except AttributeError:
+            continue
 
     # worker_amount = int(client.get(f"{jid}/workers/len/")[0])
     # status = client.get(f"{jid}/status/")[0].decode("utf-8")
@@ -318,7 +341,7 @@ def create_user(config, name: str, email: str, passw: str, a: bool) -> None:
             raise BadCredentialsException
 
         click.echo(f"{role.capitalize()} User successfully created...")
-        click.echo(f"Username: {name} - Password: {passw} - Role: {role}")
+        click.echo(f"Username: {name} - Role: {role}")
 
     except CredentialExistsException as e:
         click.echo("Username and/or Email already exists...")

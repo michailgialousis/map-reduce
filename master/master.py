@@ -31,8 +31,8 @@ class Job:
             self.container = None
             self.output = None
 
-    def __init__(self, s, m, r):
-        self.id = str(uuid.uuid4())
+    def __init__(self, s, m, r, id):
+        self.id = id
         self.status = "Running"
         self.R = r
         self.M = m
@@ -45,6 +45,16 @@ class Job:
         )
         self.mappers: list[self.Worker] = []  # type: ignore
         self.reducers = {}
+
+    def write_workers(self, w_list: list, type: str):
+        # write [type] length
+        # /job_id/type/len
+        key = f"{self.id}/{type}/len"
+        # print(key)
+        # self.etcd_client.put(key, str(len(w_list)))
+        for i, w in enumerate(w_list):
+            # /job_id/type/type_i/uuid
+            self.etcd_client.put(f"{self.id}/{type}/{type}_{i}", w.id)
 
     @staticmethod
     def hash(key: str | int):
@@ -146,6 +156,7 @@ class Job:
             reducer.job_id = self.id
             reducer.output = self.obj.output
             self.reducers[i] = reducer
+        self.write_workers(self.reducers.values(), "reducer")  # type: ignore
 
     def create_mappers(self):
         for _ in range(self.M):
@@ -153,6 +164,7 @@ class Job:
             mapper.id = str(uuid.uuid4())
             mapper.job_id = self.id
             self.mappers.append(mapper)
+        self.write_workers(self.mappers, "mapper")  # type: ignore
 
     def shuffle(self):
         docker_client = docker.from_env()
@@ -220,10 +232,10 @@ class Job:
                 self.r_funcs += [executor.submit(do_reduce, r.id, r.port)]
 
 
-def main(s: str, m: int, r: int):
+def main(s: str, m: int, r: int, id: str):
     # Create Job
     try:
-        job = Job(s, m, r)
+        job = Job(s, m, r, id)
         print(f"Job: {job.id} Started")
         job.split_file()
         print("Splitting Finished")
@@ -255,8 +267,8 @@ def main(s: str, m: int, r: int):
 
 
 if __name__ == "__main__":
-    m, r, s = sys.argv[1:4]
+    m, r, s, id = sys.argv[1:5]
     # m = 4
     # r = 2
     # s = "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"
-    main(s, int(m), int(r))  # type: ignore
+    main(s, int(m), int(r), id)  # type: ignore
