@@ -8,7 +8,8 @@ import subprocess
 from dotenv import load_dotenv, set_key
 from datetime import datetime, timedelta
 from kubernetes import config
-import master.master as master
+
+# import master.master as master
 
 
 class SessionChecker:
@@ -187,21 +188,21 @@ def jobs(config) -> None:
 )
 @click.option(
     "-i",
-    type=click.File("r"),
+    type=str,
     default="-",
     help="The input pickle file for the map/reduce functions for the job.",
     required=True,
 )
 @pass_config
-def run(config, i: click.File, m: int, r: int) -> None:
+def run(config, i: str, m: int, r: int) -> None:
     """
     [-m=<mapper_amount>] : amount of mappers to spinup\n
     [-r=<reducer_amount>] : amount of reduces to spinup\n
     [-i=<base64_encoded_string>] : base64 encoded pickle file for the map/reduce functions for the job.
     """
     click.echo(f"Mappers : {m} - Reducers : {r} - Byte Code String : {i=}")
-    cmd = shlex.split(f"python master/master.py {m} {r} {i} | tee master.log")
-    subprocess.run(cmd)
+    cmd = shlex.split(f"python master/master.py {m} {r} {i} | tee /tmp/master.log")
+    subprocess.Popen(cmd, close_fds=True, stdout=subprocess.DEVNULL)
 
 
 @jobs.command()
