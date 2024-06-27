@@ -1,14 +1,12 @@
-FROM python:3.12.3-alpine3.20
-
-RUN apk add --no-cache gcc musl-dev libffi-dev git
+FROM python:3.9-slim
 
 WORKDIR /app
 
-COPY requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+RUN apt-get update && apt-get install -y git && rm -rf /var/lib/apt/lists/*
 
-COPY worker.py /app/worker.py
+COPY requirements.txt requirements.txt
+RUN pip install -r requirements.txt
 
-EXPOSE 19921
+COPY worker.py .
 
 CMD ["python", "worker.py"]
