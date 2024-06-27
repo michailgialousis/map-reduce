@@ -2,7 +2,9 @@ import string
 import etcd3
 import random
 
-client = etcd3.client()
+# client = etcd3.client()
+client = etcd3.client(host="127.0.0.1", port=58317)
+
 letters = string.ascii_letters
 
 

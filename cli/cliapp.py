@@ -1,10 +1,10 @@
-import sys
 import click
 import requests
 import etcd3
 import os
 from dotenv import load_dotenv, set_key
 from datetime import datetime, timedelta
+from kubernetes import config
 
 
 class SessionChecker:
@@ -46,7 +46,9 @@ class SessionChecker:
         return False
 
 
-client = etcd3.client()
+config.load_kube_config()
+# client = etcd3.client()
+client = etcd3.client(host="127.0.0.1", port=58317)
 session_checker = SessionChecker()
 
 
@@ -366,6 +368,8 @@ def edit_worker(wid: str) -> None:
     pass
     # worker_to_be_deleted = get_worker_by_id(wid)
     # MasterNode.terminate_worker(worker_to_be_deleted)
+
+
 
 # def get_worker(wid: str) -> Worker:
 #     return MasterNode.list_of_workers.get(wid)
