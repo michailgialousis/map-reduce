@@ -457,8 +457,11 @@ def show_users() -> None:
     """
     try:
         token = session_checker.get_token()
+        print(token)
+        url = "http://localhost:32139/users"
+        # url = "http://127.0.0.1:5000/users"
         response = requests.get(
-            "http://127.0.0.1:5000/users", headers={"Authorization": f"Bearer {token}"}
+            url, headers={"Authorization": f"Bearer {token}"}
         )
 
         click.echo(response.status_code)
