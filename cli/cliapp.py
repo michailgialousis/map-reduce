@@ -234,8 +234,6 @@ def copy_file_to_pod(local_file_path, pod_name, container_name, remote_file_path
         print(f"Failed to copy file: {result.stderr}")
 
 
-
-
 @jobs.command()
 @click.option(
     "--jid",
