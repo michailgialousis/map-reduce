@@ -47,8 +47,8 @@ class Job:
 job = Job()
 # User needs to set input file
 # and out directory
-job.input = "/tmp/TFOTR.txt"
-job.output = "/tmp/out"
+job.input = "/worker/TFOTR.txt"
+job.output = "/output/out"
 
 pkl = dill.dumps(job)
 pkl_out = base64.b64encode(pkl).decode()

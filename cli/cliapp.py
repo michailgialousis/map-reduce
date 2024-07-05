@@ -10,9 +10,6 @@ from dotenv import load_dotenv, set_key
 from datetime import datetime, timedelta
 from kubernetes import config
 
-# import master.master as master
-
-
 class SessionChecker:
     def __init__(self):
         self.ENV_FILE = ".env"
@@ -205,8 +202,38 @@ def run(config, i: str, m: int, r: int) -> None:
     job_id = str(uuid.uuid4())
     cmd = shlex.split(f"python master/master.py {m} {r} {i} {job_id}")
 
-    subprocess.Popen(cmd, close_fds=True, stdout=subprocess.DEVNULL)
+    # subprocess.Popen(cmd, close_fds=True, stdout=subprocess.DEVNULL)
+    subprocess.run(cmd)
     click.echo(f"New Job Spawned: {job_id}")
+
+
+@jobs.command()
+@click.option("--local-file", "--l", help="The path of the file you want to upload to kubernetes.", required=True)
+@click.option("--kube-file", "--k", help="The path that the file will be saved.", required=True)
+def copy(local_file, kube_file):
+    print(local_file, kube_file)
+    pod_name = 'shared-file-system-pod'
+    container_name = 'minikube'
+    copy_file_to_pod(local_file, pod_name, container_name, kube_file)
+
+
+def copy_file_to_pod(local_file_path, pod_name, container_name, remote_file_path, namespace='default'):
+    # Construct the kubectl cp command
+    command = [
+        'kubectl', 'cp', local_file_path,
+        f'{namespace}/{pod_name}:/data/{remote_file_path}',
+        '-c', container_name
+    ]
+
+    # Execute the command
+    result = subprocess.run(command, capture_output=True, text=True)
+
+    if result.returncode == 0:
+        print(f"Successfully copied {local_file_path} to {pod_name}:{remote_file_path}")
+    else:
+        print(f"Failed to copy file: {result.stderr}")
+
+
 
 
 @jobs.command()
@@ -346,6 +373,43 @@ def create_user(config, name: str, email: str, passw: str, a: bool) -> None:
     except CredentialExistsException as e:
         click.echo("Username and/or Email already exists...")
     session_checker.save_last_interaction()
+
+
+@admin.command()
+@click.option("--file", prompt="Output File", help="The name of the user", required=True)
+def save(file):
+    import subprocess
+
+    def run_command(command):
+        """
+        Runs a shell command and returns the output.
+        """
+        result = subprocess.run(command, shell=True, capture_output=True, text=True)
+        if result.returncode != 0:
+            raise Exception(f"Command failed: {result.stderr}")
+        return result.stdout
+
+    # Check the status of the Pod
+    # print("Getting Pod status...")
+    # pod_status = run_command("kubectl get pods")
+    # # print(pod_status)
+
+    # Copy a script to the Pod
+    # print("Copying script to the Pod...")
+    copy_script_output = run_command("kubectl cp cli/shared_system_writer.py python-writer-pod:/data/write_sfs.py")
+    # print(copy_script_output)
+
+    # Execute the script inside the Pod
+    # print("Executing script inside the Pod...")
+    string = '"GEIASOU MIXAHL"'
+    exec_script_output = run_command(f"kubectl exec -it python-writer-pod -- python /data/write_sfs.py {file} {string}")
+    # print(exec_script_output)
+
+    # Verify the content of the output file
+    print("Verifying the content of the output file...")
+    verify_output = run_command(f"kubectl exec -it python-writer-pod -- cat /data/{file}")
+    print(f"Wrote to the file {file} -> {verify_output}")
+
 
 
 @admin.command()
