@@ -1,0 +1,23 @@
+import etcd3
+
+# Replace 'your_minikube_ip' and 'your_node_port' with your actual Minikube IP and NodePort
+minikube_ip = "192.168.49.2"
+node_port = 2379  # The NodePort that your etcd service is exposed on
+
+# Create an etcd client instance
+etcd = etcd3.client(host='localhost', port=node_port)
+
+# Put a key-value pair into etcd
+etcd.put('foo', 'bar')
+
+# Get the value of the key 'foo'
+value, metadata = etcd.get('foo')
+print(f'The value of "foo" is: {value.decode("utf-8")}')
+
+# List all keys
+print("Listing all keys:")
+for value, metadata in etcd.get_all():
+    print(value.decode("utf-8"))
+
+# Delete a key
+etcd.delete('foo')
