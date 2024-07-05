@@ -1,0 +1,9 @@
+README.md
+cliapp.py
+setup.py
+cliApplication.egg-info/PKG-INFO
+cliApplication.egg-info/SOURCES.txt
+cliApplication.egg-info/dependency_links.txt
+cliApplication.egg-info/entry_points.txt
+cliApplication.egg-info/requires.txt
+cliApplication.egg-info/top_level.txt
