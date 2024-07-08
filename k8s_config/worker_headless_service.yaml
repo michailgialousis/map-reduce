@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: worker-headless-service
+spec:
+  selector:
+    app: distr-worker
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 19921
+  type: NodePort

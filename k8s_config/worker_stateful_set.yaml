@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: distr-worker
+  labels:
+    app: distr-worker
+spec:
+  serviceName: "worker-headless-service"
+  replicas: 3
+  selector:
+    matchLabels:
+      app: distr-worker
+  template:
+    metadata:
+      labels:
+        app: distr-worker
+    spec:
+      containers:
+      - name: distr-worker
+        image: spongebobr32/distributed_worker:v5.1
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 19921
+  volumeClaimTemplates:
+  - metadata:
+      name: worker-storage
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      resources:
+        requests:
+          storage: 1Gi

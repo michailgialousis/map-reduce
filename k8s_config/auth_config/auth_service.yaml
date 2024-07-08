@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: flask-auth
+spec:
+  ports:
+  - port: 80
+    targetPort: 19929
+  selector:
+    app: flask-auth
+  type: NodePort

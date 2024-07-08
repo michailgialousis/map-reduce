@@ -12,7 +12,7 @@ v1 = client.CoreV1Api()
 shared_file_system_out_directory = "/data/"
 output = shared_file_system_out_directory+"reducer"
 
-reducer_data = {f'key{i}': f'value{i}' for i in range(50)}  # Adjust the range for larger data
+reducer_data = {f'key{i}': f'value{i}' for i in range(50)} 
 reducer_data_str = json.dumps(reducer_data)
 
 # Command to write data to the file in the mounted volume

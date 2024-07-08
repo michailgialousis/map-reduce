@@ -8,16 +8,17 @@ node_port = 2379  # The NodePort that your etcd service is exposed on
 etcd = etcd3.client(host='localhost', port=node_port)
 
 # Put a key-value pair into etcd
-etcd.put('foo', 'bar')
+# etcd.put('foo', 'bar')
 
 # Get the value of the key 'foo'
 value, metadata = etcd.get('foo')
-print(f'The value of "foo" is: {value.decode("utf-8")}')
+print(f'The value of "foo" is: {value.decode()}')
 
 # List all keys
 print("Listing all keys:")
 for value, metadata in etcd.get_all():
-    print(value.decode("utf-8"))
+    print(value.decode())
 
 # Delete a key
-etcd.delete('foo')
+
+# kubectl port-forward pod/flask-auth-0 32139:19929

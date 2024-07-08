@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: flask-auth
+spec:
+  serviceName: "flask-auth"
+  replicas: 1
+  selector:
+    matchLabels:
+      app: flask-auth
+  template:
+    metadata:
+      labels:
+        app: flask-auth
+    spec:
+      containers:
+      - name: flask-auth
+        image: nangelidis/flask-auth:v0.1
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 19929
+        volumeMounts:
+        - name: flask-auth-storage
+          mountPath: "/data/auth" # bad path need to change
+      volumes:
+      - name: flask-auth-storage
+        persistentVolumeClaim:
+          claimName: auth-pvc

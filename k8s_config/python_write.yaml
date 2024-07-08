@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: python-writer-pod
+spec:
+  containers:
+  - name: python-writer-container
+    image: python:3.8-slim
+    command: ["sleep", "3600"]
+    volumeMounts:
+    - mountPath: "/data"
+      name: shared-storage
+  volumes:
+  - name: shared-storage
+    persistentVolumeClaim:
+      claimName: shared-pvc
