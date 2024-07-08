@@ -7,11 +7,14 @@ node_port = 2379  # The NodePort that your etcd service is exposed on
 # Create an etcd client instance
 etcd = etcd3.client(host='localhost', port=node_port)
 
+# kubectl port-forward pod/etcd-0 2379:2379
+# kubectl exec shared-file-system-pod -- ls data
 # Put a key-value pair into etcd
 # etcd.put('foo', 'bar')
 
 # Get the value of the key 'foo'
 value, metadata = etcd.get('foo')
+print(value)
 print(f'The value of "foo" is: {value.decode()}')
 
 # List all keys

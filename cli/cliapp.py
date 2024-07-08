@@ -140,13 +140,16 @@ def login(config, name: str, passw: str) -> None:
     try:
         data = {"username": name, "password": passw}
 
+        url = "http://localhost:32139/login" # minikube
+        # url = "http://127.0.0.1:5000/login" # local
         response = requests.post(
-            url="http://127.0.0.1:5000/login",
+            url=url,
             headers={"Content-Type": "application/json"},
             json=data,
         )
+        print(response.text)
 
-        # click.echo(response.status_code)
+        click.echo(response.status_code)
 
         if response.status_code != 200:
             raise BadCredentialsException

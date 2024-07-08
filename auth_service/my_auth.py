@@ -72,6 +72,7 @@ def register():
 @my_auth.route('/login', methods=['POST'])
 def login():
     data = request.get_json()
+    print(f"Data in auth {data}")
     user = User.query.filter_by(username=data['username']).first()
     if not user or (user.password != data['password']):
         return abort(401, description="Could not verify.")
