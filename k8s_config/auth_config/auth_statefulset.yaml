@@ -20,9 +20,9 @@ spec:
         ports:
         - containerPort: 19929
         volumeMounts:
-        - name: flask-auth-storage
-          mountPath: "/data/auth" # bad path need to change
+        - name: auth-pvc
+          mountPath: /data/auth/
       volumes:
-      - name: flask-auth-storage
+      - name: auth-pvc
         persistentVolumeClaim:
           claimName: auth-pvc

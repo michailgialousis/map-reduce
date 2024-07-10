@@ -1,6 +1,6 @@
 from flask import Flask, jsonify, request, abort
 from flask_jwt_extended import JWTManager, jwt_required, get_jwt_identity, create_access_token
-from flask_sqlalchemy import SQLAlchemy
+from flask_sqlalchemy import SQLAlchemy 
 
 my_auth = Flask('my_auth')
 ##########################################################################################################
@@ -12,7 +12,8 @@ my_auth = Flask('my_auth')
 #   keep in mind that etcd works with key-value pairs while sqlite is not                              ##
 #   so there might be changes needed                                                                   ##
 ##########################################################################################################
-my_auth.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///test.db'
+db_path = "/data/auth/test.db"
+my_auth.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite://{db_path}'
 my_auth.config['JWT_SECRET_KEY'] = 'super_secret_key'
 
 db = SQLAlchemy(my_auth)
@@ -32,7 +33,7 @@ class User(db.Model):
 # Should be changed in the future
 def create_tables():
     with my_auth.app_context():
-        db.drop_all()
+        # db.drop_all()
         db.create_all()
 
         # first admin user, can edit plain users and turn them into admins
@@ -137,7 +138,10 @@ def get_all_users():
     users_list = [{'id': user.id, 'username': user.username, 'email': user.email, 'role': user.role} for user in users]
     return jsonify(users_list)
 
+def main():
+    create_tables()
+    print(f"Creating database at : {db_path}")
+    my_auth.run(host="0.0.0.0", port=19929, debug=True)
 
 if __name__ == '__main__':
-    create_tables()
-    my_auth.run(debug=True)
+    main()
