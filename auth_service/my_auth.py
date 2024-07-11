@@ -1,19 +1,16 @@
 from flask import Flask, jsonify, request, abort
 from flask_jwt_extended import JWTManager, jwt_required, get_jwt_identity, create_access_token
 from flask_sqlalchemy import SQLAlchemy 
+import os 
 
-my_auth = Flask('my_auth')
-##########################################################################################################
-#   Using sqlite as a placeholder for now                                                              ##
-#  'This service maintains its own database, where it stores all user-related information.'            ##
-#  'For the user database, a simple relational database can be utilized, or you can re-use the DDS'    ##
-#   pg.4 vsam                                                                                          ##
-#   Not sure if we need to set up etcd in the future                                                   ##
-#   keep in mind that etcd works with key-value pairs while sqlite is not                              ##
-#   so there might be changes needed                                                                   ##
-##########################################################################################################
-db_path = "/data/auth/test.db"
-my_auth.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite://{db_path}'
+my_auth = Flask(__name__)
+db_dir = "/mnt/data/auth"
+db_path = db_dir + "/test.db"
+
+basedir = os.path.abspath(os.path.dirname(__file__))
+# my_auth.config['SQLALCHEMY_DATABASE_URI']="sqlite:///"+os.path.join(basedir, "test.db")
+
+my_auth.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{db_path}'
 my_auth.config['JWT_SECRET_KEY'] = 'super_secret_key'
 
 db = SQLAlchemy(my_auth)
@@ -31,17 +28,29 @@ class User(db.Model):
 
 # Every time db is created it deletes the previous one
 # Should be changed in the future
-def create_tables():
-    with my_auth.app_context():
-        # db.drop_all()
-        db.create_all()
 
-        # first admin user, can edit plain users and turn them into admins
-        admin_user = User(username='Admin1', email='admin@tuc.gr', password='admin123', role='admin')
-        user = User(username='user1', email='user@tuc.gr', password='123', role='plain')
-        db.session.add(admin_user)
-        db.session.add(user)
-        db.session.commit()
+# @my_auth.before_first_request
+def create_tables():
+    print("Creating tables...")
+    with my_auth.app_context():
+        db.create_all()
+            
+        users = User.query.all()
+        users_list = [{'id': user.id, 'username': user.username, 'email': user.email, 'role': user.role} for user in users]
+        for user in users_list:
+            print(user)
+
+# def create_tables():
+#     with my_auth.app_context():
+#         # db.drop_all()
+#         # db.create_all()
+
+#         # first admin user, can edit plain users and turn them into admins
+#         admin_user = User(username='Admin1', email='admin@tuc.gr', password='admin123', role='admin')
+#         user = User(username='user1', email='user@tuc.gr', password='123', role='plain')
+#         db.session.add(admin_user)
+#         db.session.add(user)
+#         db.session.commit()
 
 
 # what happens if 2 users try to access at the same time
@@ -73,7 +82,9 @@ def register():
 @my_auth.route('/login', methods=['POST'])
 def login():
     data = request.get_json()
-    print(f"Data in auth {data}")
+    
+    print(f"Data in auth {data} : path -> {db_path}")
+
     user = User.query.filter_by(username=data['username']).first()
     if not user or (user.password != data['password']):
         return abort(401, description="Could not verify.")
@@ -139,8 +150,19 @@ def get_all_users():
     return jsonify(users_list)
 
 def main():
-    create_tables()
     print(f"Creating database at : {db_path}")
+    print(f"Database URI: {my_auth.config['SQLALCHEMY_DATABASE_URI']}")
+    import os   
+    with open(db_path, "rb") as f:
+        print(f.read(20))
+
+    if os.path.exists(db_path):
+        print(f"The file {db_path} exists.")
+    else:
+        print("Does not !!!!")
+    
+    # db.create_all()
+    create_tables()
     my_auth.run(host="0.0.0.0", port=19929, debug=True)
 
 if __name__ == '__main__':

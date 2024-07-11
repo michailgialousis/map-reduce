@@ -4,7 +4,7 @@ metadata:
   name: flask-auth
 spec:
   ports:
-  - port: 80
+  - port: 19929
     targetPort: 19929
   selector:
     app: flask-auth

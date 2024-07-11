@@ -10,5 +10,5 @@ spec:
   persistentVolumeReclaimPolicy: Retain
   storageClassName: manual
   hostPath:
-    path: //C//Users//nicag//Desktop//Coding//Distributed//k8s_config//auth
+    path: /mnt/data/auth
     type: DirectoryOrCreate

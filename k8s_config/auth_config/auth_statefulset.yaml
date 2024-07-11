@@ -16,13 +16,16 @@ spec:
       containers:
       - name: flask-auth
         image: nangelidis/flask-auth:v0.1
-        imagePullPolicy: Always
         ports:
         - containerPort: 19929
         volumeMounts:
         - name: auth-pvc
-          mountPath: /data/auth/
-      volumes:
-      - name: auth-pvc
-        persistentVolumeClaim:
-          claimName: auth-pvc
+          mountPath: /mnt/data/auth
+  volumeClaimTemplates:
+  - metadata:
+      name: auth-pvc
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      resources:
+        requests:
+          storage: 50Mi

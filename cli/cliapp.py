@@ -140,14 +140,14 @@ def login(config, name: str, passw: str) -> None:
     try:
         data = {"username": name, "password": passw}
 
-        url = "http://localhost:32139/login" # minikube
+        url = "http://localhost:19929/login" # minikube
         # url = "http://127.0.0.1:5000/login" # local
         response = requests.post(
             url=url,
             headers={"Content-Type": "application/json"},
             json=data,
         )
-        print(response.text)
+        # print(response.text)
 
         click.echo(response.status_code)
 
