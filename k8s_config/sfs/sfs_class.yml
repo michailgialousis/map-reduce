@@ -1,0 +1,23 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: manual
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: shared-file-system-pod
+spec:
+  containers:
+  - name: minikube
+    image: busybox
+    command: [ "sleep", "3600" ]
+    volumeMounts:
+    - mountPath: "/data"
+      name: shared-storage
+  volumes:
+  - name: shared-storage
+    persistentVolumeClaim:
+      claimName: sfs-pvc

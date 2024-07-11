@@ -8,7 +8,17 @@ import uuid
 import subprocess
 from dotenv import load_dotenv, set_key
 from datetime import datetime, timedelta
-from kubernetes import config
+from kubernetes import client, config, stream
+from kubernetes.client import (
+    V1Pod,
+    V1ObjectMeta,
+    V1PodSpec,
+    V1Container,
+    V1PersistentVolumeClaimVolumeSource,
+    V1VolumeMount,
+    V1Volume,
+    V1HostPathVolumeSource,
+)
 
 # import master.master as master
 
@@ -172,6 +182,26 @@ def jobs(config) -> None:
     pass
 
 
+def get_service_ip(service_name, namespace="default"):
+    # Load the kubeconfig file
+    config.load_kube_config()
+
+    # Create an instance of the API class
+    v1 = client.CoreV1Api()
+
+    # Get the service details
+    try:
+        service = v1.read_namespaced_endpoints(service_name, namespace)
+        return service.subsets[0].addresses[0].ip  # type: ignore
+    except client.exceptions.ApiException as e:  # type: ignore
+        if e.status == 404:
+            print(f"Service '{service_name}' not found in namespace '{namespace}'")
+        else:
+            print(f"An error occurred: {e}")
+
+    return None
+
+
 @jobs.command()
 @click.option(
     "-m",
@@ -195,18 +225,76 @@ def jobs(config) -> None:
     required=True,
 )
 @pass_config
-def run(config, i: str, m: int, r: int) -> None:
+def run(_, i: str, m: int, r: int) -> None:
     """
     [-m=<mapper_amount>] : amount of mappers to spinup\n
     [-r=<reducer_amount>] : amount of reduces to spinup\n
     [-i=<base64_encoded_string>] : base64 encoded pickle file for the map/reduce functions for the job.
     """
     # click.echo(f"Mappers : {m} - Reducers : {r} - Byte Code String : {i=}")
-    job_id = str(uuid.uuid4())
-    cmd = shlex.split(f"python master/master.py {m} {r} {i} {job_id}")
+    config.load_kube_config()
 
-    subprocess.Popen(cmd, close_fds=True, stdout=subprocess.DEVNULL)
-    click.echo(f"New Job Spawned: {job_id}")
+    job_id = str(uuid.uuid4())
+    cmd = shlex.split(f"python app/master.py {m} {r} {i} {job_id}")
+    # cmd = shlex.split("sleep 3600")
+    api_instance = client.CoreV1Api()
+    namespace = "default"
+
+    etcd_ip = get_service_ip("etcd")
+    etcd_ip_env = [client.V1EnvVar(name="etcd_ip", value=etcd_ip)]
+
+    pod = V1Pod(
+        api_version="v1",
+        kind="Pod",
+        metadata=V1ObjectMeta(name=f"distr-master-{job_id}"),
+        spec=V1PodSpec(
+            service_account_name="pod-master-sa",
+            restart_policy="Never",
+            containers=[
+                V1Container(
+                    name=f"distr-master-{job_id}",
+                    env=etcd_ip_env,
+                    image="c4n0pus/distr-master",
+                    command=cmd,
+                    volume_mounts=[
+                        V1VolumeMount(name="sfs-storage", mount_path="/tmp")
+                    ],
+                )
+            ],
+            volumes=[
+                V1Volume(
+                    name="sfs-storage",
+                    persistent_volume_claim=V1PersistentVolumeClaimVolumeSource(
+                        claim_name="sfs-pvc"
+                    ),
+                )
+            ],
+        ),
+    )
+
+    try:
+        _ = api_instance.create_namespaced_pod(namespace, pod)
+        click.echo("Pod created!")
+        click.echo(f"New Job Spawned: {job_id}")
+    except client.exceptions.ApiException as e:  # type: ignore
+        click.echo("Exception when creating pod: %s\n" % e)
+
+    # Command to write data to the file in the mounted volume
+
+    # command = shlex.split("/bin/sh -c 'ls -la /data'")
+
+    # response = stream.stream(
+    #     api_instance.connect_get_namespaced_pod_exec,
+    #     f"distr-master-{job_id}",
+    #     namespace,
+    #     command=command,
+    #     stderr=True,
+    #     stdin=False,
+    #     stdout=True,
+    #     tty=False,
+    # )
+
+    # print("Response: ", response)
 
 
 @jobs.command()
@@ -271,23 +359,23 @@ def show(jid: str) -> None:
     session_checker.save_last_interaction()
 
 
-@jobs.command()
-def show_all() -> None:
-    """
-    Show all current running jobs
-    """
-    job_ids = get_job_ids()
+# @jobs.command()
+# def show_all() -> None:
+#     """
+#     Show all current running jobs
+#     """
+#     job_ids = get_job_ids()
 
-    click.echo("JOB ID | WORKER AMOUNT |  STATUS ")
-    click.echo("-" * 36)
-    for job_id in job_ids:
-        worker_amount = int(etcd_client.get(f"{job_id}/workers/len/")[0])
+#     click.echo("JOB ID | WORKER AMOUNT |  STATUS ")
+#     click.echo("-" * 36)
+#     for job_id in job_ids:
+#         worker_amount = int(etcd_client.get(f"{job_id}/workers/len/")[0])
 
-        status = etcd_client.get(f"{job_id}/status/")[0].decode("utf-8")
+#         status = etcd_client.get(f"{job_id}/status/")[0].decode("utf-8")
 
-        click.echo(f"{job_id: >6} | {worker_amount: >13} | {status: >8}")
+#         click.echo(f"{job_id: >6} | {worker_amount: >13} | {status: >8}")
 
-    session_checker.save_last_interaction()
+#     session_checker.save_last_interaction()
 
 
 def get_job_ids() -> list[str]:

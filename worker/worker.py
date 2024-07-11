@@ -32,7 +32,7 @@ class Worker:
         self.input = None
         self.output = None
         self.reducer_keys: set = set()
-        self.etcd_client = etcd3.client("172.17.0.1", 2379)
+        self.etcd_client = etcd3.client(os.environ["etcd_ip"], 2379)
 
     def add_reducer_key(self, key):
         self.reducer_keys.add(key)

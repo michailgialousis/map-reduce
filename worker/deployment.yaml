@@ -18,8 +18,7 @@ spec:
         app: distr-worker
     spec:
       containers:
-        - image: distr_worker
+        - image: c4n0pus/distr
           name: distr-worker-7thlh
-          imagePullPolicy: Never
           resources: {}
 status: {}
